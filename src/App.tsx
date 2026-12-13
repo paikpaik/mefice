@@ -10,6 +10,7 @@ import { TeamScreen } from "./screens/TeamScreen";
 import { QuitDialog } from "./components/QuitDialog";
 import { ProjectMenu, useProjects } from "./components/ProjectMenu";
 import { AwayBanner } from "./components/AwayBanner";
+import { useUpdater } from "./updater";
 import { DevModeContext } from "./plain";
 import { applyTheme, loadTheme } from "./theme";
 import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
@@ -64,6 +65,7 @@ export default function App() {
   }, []);
 
   const projects = useProjects(project?.id ?? null);
+  const updater = useUpdater(true);
 
   // 프로젝트를 바꾸면 이전 프로젝트에서 열어 둔 대화·작업을 닫는다
   const changeProject = (p: ProjectView) => {
@@ -133,6 +135,29 @@ export default function App() {
             </button>
           </div>
         </header>
+        {(updater.state.kind === "available" || updater.state.kind === "installing") && (
+          <section className="away update-banner" aria-label="새 버전">
+            {updater.state.kind === "available" ? (
+              <>
+                <span className="away-text">
+                  <strong>새 버전 {updater.state.update.version}이 나왔어요</strong>
+                  {updater.state.update.body && <span className="small muted ellipsis">{updater.state.update.body}</span>}
+                </span>
+                <button className="primary small-btn" onClick={updater.install}>
+                  설치하고 다시 시작
+                </button>
+                <button className="small-btn ghost" onClick={updater.dismiss}>
+                  나중에
+                </button>
+              </>
+            ) : (
+              <span className="away-text">
+                <strong>새 버전을 받는 중{updater.state.percent != null ? ` ${updater.state.percent}%` : "…"}</strong>
+                <span className="small muted">끝나면 자동으로 다시 시작해요</span>
+              </span>
+            )}
+          </section>
+        )}
         <AwayBanner
           onOpen={openNotice}
           currentProjectId={project.id}

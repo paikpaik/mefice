@@ -338,6 +338,7 @@ button.chip { cursor: pointer; }
   display: flex; flex-direction: column; gap: 6px;
 }
 .away-head { display: flex; align-items: center; justify-content: space-between; }
+.update-banner { flex-direction: row; align-items: center; gap: 10px; background: var(--brand-soft); }
 .away ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .away li { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: var(--radius-sm); background: var(--brand-soft); }
 .away-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }

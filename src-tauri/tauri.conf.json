@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "Mefice (미피스)",
+        "title": "Mefice",
         "width": 1280,
         "height": 800,
         "minWidth": 960,
@@ -25,13 +25,33 @@
   },
   "bundle": {
     "active": true,
-    "targets": "all",
+    "targets": [
+      "app",
+      "dmg"
+    ],
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
       "icons/128x128@2x.png",
       "icons/icon.icns",
       "icons/icon.ico"
-    ]
+    ],
+    "category": "Productivity",
+    "shortDescription": "일을 맡기면 팀이 해 오는 나만의 사무실",
+    "longDescription": "Mefice는 내 컴퓨터에서 Claude 실행 도구로 일하는 팀을 꾸리는 데스크톱 앱입니다. 일을 맡기면 PM이 나눠 맡기고, 팀원이 작업하고, 결과를 보고서로 받습니다.",
+    "copyright": "© 2026 paikpaik",
+    "macOS": {
+      "minimumSystemVersion": "11.0",
+      "signingIdentity": "-"
+    },
+    "createUpdaterArtifacts": true
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDlBRjc4N0I5N0I5MzY1QTEKUldTaFpaTjd1WWYzbXIxVnd0czZHMTM2Y1Z4cHp1QWtJR1QrSThlRkpIbFo0aTdOL0pvYzhNUTYK",
+      "endpoints": [
+        "https://github.com/paikpaik/mefice/releases/latest/download/latest.json"
+      ]
+    }
   }
 }

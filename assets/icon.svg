@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- Mefice 앱 아이콘: 포인트 브루탈 — 노란 타일 + 굵은 잉크 선 + 어긋난 그림자 + 뭉툭한 m -->
+  <!-- macOS 아이콘 여백(약 10%)을 두도록 축소 -->
+  <g transform="translate(512 512) scale(0.84) translate(-512 -512) rotate(-5 512 512)">
+    <rect x="128" y="138" width="768" height="768" rx="190" fill="#1d1b22"/>
+    <rect x="100" y="104" width="768" height="768" rx="190" fill="#ffd43b" stroke="#1d1b22" stroke-width="30"/>
+    <path d="M300 690 V505 Q300 395 400 395 Q484 395 484 505 V690 M484 505 Q484 395 568 395 Q668 395 668 505 V690"
+          fill="none" stroke="#1d1b22" stroke-width="96" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="742" cy="262" r="34" fill="#ff5a4e" stroke="#1d1b22" stroke-width="18"/>
+  </g>
+</svg>

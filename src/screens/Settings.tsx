@@ -4,6 +4,8 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { UsageScreen } from "./UsageScreen";
 import { ProjectTabs, folderColor } from "../components/ProjectTabs";
 import { useProjects } from "../components/ProjectMenu";
+import { getVersion } from "@tauri-apps/api/app";
+import { useUpdater } from "../updater";
 import { ACCENTS, MODES, loadTheme, saveTheme, type Theme } from "../theme";
 import {
   api,
@@ -29,6 +31,7 @@ export function Settings({ project, settings, onProjectChange, onSettingsChange 
       <ExecutionSection settings={settings} onChange={onSettingsChange} />
       <EnvironmentSection />
       <UsageScreen />
+      <AboutSection />
     </div>
   );
 }
@@ -337,6 +340,56 @@ function EnvironmentSection() {
           </table>
         </>
       )}
+    </section>
+  );
+}
+
+/** 정보: 버전과 업데이트 확인 */
+function AboutSection() {
+  const [version, setVersion] = useState<string | null>(null);
+  const updater = useUpdater(false);
+  useEffect(() => {
+    getVersion().then(setVersion).catch(() => {});
+  }, []);
+  const st = updater.state;
+  return (
+    <section className="card">
+      <header className="card-header">
+        <h2>정보</h2>
+      </header>
+      <dl className="kv">
+        <dt>버전</dt>
+        <dd>
+          Mefice {version ?? "…"}
+          {!import.meta.env.PROD && <span className="badge">개발 모드</span>}
+        </dd>
+        <dt>업데이트</dt>
+        <dd>
+          {st.kind === "available" ? (
+            <>
+              <span>새 버전 {st.update.version}이 있어요</span>
+              <button className="primary small-btn" onClick={updater.install}>
+                설치하고 다시 시작
+              </button>
+            </>
+          ) : st.kind === "installing" ? (
+            <span>받는 중{st.percent != null ? ` ${st.percent}%` : "…"}</span>
+          ) : (
+            <>
+              <button className="small-btn" disabled={st.kind === "checking"} onClick={updater.check}>
+                {st.kind === "checking" ? "확인하는 중…" : "업데이트 확인"}
+              </button>
+              {st.kind === "latest" && <span className="muted small">최신 버전이에요</span>}
+              {st.kind === "error" && (
+                <span className="error small">
+                  확인하지 못했어요{!import.meta.env.PROD ? " (개발 모드에서는 설치된 앱이 아니라서 확인이 안 될 수 있어요)" : ""}: {st.message}
+                </span>
+              )}
+            </>
+          )}
+        </dd>
+      </dl>
+      <p className="muted small">새 버전은 앱을 켤 때 자동으로 확인하고, 설치는 사장님이 누를 때만 해요.</p>
     </section>
   );
 }
