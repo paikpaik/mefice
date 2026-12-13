@@ -710,6 +710,18 @@ pub async fn restore_checkpoint(
     executor.restore_checkpoint(checkpoint_id).await
 }
 
+/// 사장 대시보드 (S4). 기준 시각은 화면이 사용자 시간대로 계산해 넘긴다
+#[tauri::command]
+pub async fn get_dashboard(
+    db: State<'_, Db>,
+    today_ms: i64,
+    week_ms: i64,
+) -> AppResult<crate::office::Dashboard> {
+    let conn = db.conn()?;
+    let project = current_project(&conn)?;
+    crate::office::dashboard(&conn, project.id, today_ms, week_ms)
+}
+
 /// 사장이 아직 확인하지 않은 새 기억 (S2)
 #[tauri::command]
 pub async fn get_memory_notes(db: State<'_, Db>) -> AppResult<Vec<crate::memory::MemoryNote>> {

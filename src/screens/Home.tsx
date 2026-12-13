@@ -9,6 +9,7 @@ import {
   type Boss,
   type ChatOptions,
   type ChatSummary,
+  type Dashboard,
   type GoalSummary,
   type MemoryNote,
   type OfficeAgent,
@@ -18,6 +19,7 @@ import {
 import { Composer } from "../chat/Composer";
 import { Character } from "../office/Character";
 import { MemoryNotes } from "../components/MemoryNotes";
+import { fmtCost } from "../components/Usage";
 import type { WorkView } from "./Work";
 
 const REQUEST_LABEL: Record<string, string> = {
@@ -33,6 +35,22 @@ const STATE_LABEL: Record<OfficeState, string> = {
   done: "방금 끝냄",
   idle: "쉬는 중",
 };
+
+/** 오늘 0시와 이번 주 월요일 0시 (사용자 시간대) */
+function periodStarts(now = new Date()) {
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const week = new Date(today);
+  week.setDate(today.getDate() - ((today.getDay() + 6) % 7));
+  return { today: today.getTime(), week: week.getTime() };
+}
+
+/** 3시간 20분 / 45분 / 1분 미만 */
+function fmtWork(ms: number) {
+  const m = Math.round(ms / 60000);
+  if (m < 1) return ms > 0 ? "1분 미만" : "0분";
+  const h = Math.floor(m / 60);
+  return h ? `${h}시간${m % 60 ? ` ${m % 60}분` : ""}` : `${m}분`;
+}
 
 interface Item {
   key: string;
@@ -74,17 +92,29 @@ export function Home({ onOpen, onTeam }: { onOpen: (v: WorkView) => void; onTeam
   const [pending, setPending] = useState<PendingRequest[]>([]);
   const [crew, setCrew] = useState<OfficeAgent[]>([]);
   const [memory, setMemory] = useState<MemoryNote[]>([]);
+  const [dash, setDash] = useState<Dashboard | null>(null);
+  const [weekCost, setWeekCost] = useState<number | null>(null);
   const [items, setItems] = useState<Item[]>([]);
   const [options, setOptions] = useState<ChatOptions>(defaultChatOptions);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(
     () =>
-      Promise.all([api.getPendingRequests(), api.listChats(), api.listGoals(), api.getOfficeState(), api.getMemoryNotes()])
-        .then(([p, chats, goals, office, notes]) => {
+      Promise.all([
+        api.getPendingRequests(),
+        api.listChats(),
+        api.listGoals(),
+        api.getOfficeState(),
+        api.getMemoryNotes(),
+        api.getDashboard(periodStarts().today, periodStarts().week),
+        api.getUsageSummary(periodStarts().week),
+      ])
+        .then(([p, chats, goals, office, notes, d, usage]) => {
           setPending(p);
           setCrew(office);
           setMemory(notes);
+          setDash(d);
+          setWeekCost(usage.totals.costUsd);
           setItems([...chats.map(chatItem), ...goals.map(goalItem)].sort((a, b) => b.at - a.at));
         })
         .catch((e) => setError(errorMessage(e))),
@@ -141,6 +171,21 @@ export function Home({ onOpen, onTeam }: { onOpen: (v: WorkView) => void; onTeam
 
       {error && <p className="error">{error}</p>}
 
+      {dash && (
+        <section className="stats" aria-label="이번 주 요약">
+          <Stat label="오늘 끝낸 일" value={dash.doneToday} />
+          <Stat label="이번 주 끝낸 일" value={dash.doneWeek} sub={dash.chatsWeek ? `대화 ${dash.chatsWeek}개` : undefined} />
+          <Stat
+            label="적용 기다림"
+            value={dash.awaitingApply}
+            sub={dash.awaitingApply ? "확인하고 적용하기 →" : "밀린 확인 없음"}
+            hot={dash.awaitingApply > 0}
+            onClick={dash.awaitingApply ? () => onOpen({ kind: "task", id: null }) : undefined}
+          />
+          <Stat label="이번 주 사용량" value={weekCost == null ? "—" : fmtCost(weekCost)} sub="API 요금 기준 환산" />
+        </section>
+      )}
+
       {pending.length > 0 && (
         <section className="home-block alert">
           <h2 className="block-title">
@@ -181,7 +226,13 @@ export function Home({ onOpen, onTeam }: { onOpen: (v: WorkView) => void; onTeam
         ) : (
           <div className="crew-grid">
             {crew.map((c) => (
-              <CrewCard key={c.agent.id} crew={c} onOpen={onOpen} onTeam={onTeam} />
+              <CrewCard
+                key={c.agent.id}
+                crew={c}
+                week={dash?.members.find((m) => m.agentId === c.agent.id)}
+                onOpen={onOpen}
+                onTeam={onTeam}
+              />
             ))}
           </div>
         )}
@@ -205,7 +256,46 @@ export function Home({ onOpen, onTeam }: { onOpen: (v: WorkView) => void; onTeam
   );
 }
 
-function CrewCard({ crew, onOpen, onTeam }: { crew: OfficeAgent; onOpen: (v: WorkView) => void; onTeam: () => void }) {
+function Stat({
+  label,
+  value,
+  sub,
+  hot,
+  onClick,
+}: {
+  label: string;
+  value: number | string;
+  sub?: string;
+  hot?: boolean;
+  onClick?: () => void;
+}) {
+  const body = (
+    <>
+      <span className="stat-label">{label}</span>
+      <strong className="stat-value">{value}</strong>
+      {sub && <span className="stat-sub">{sub}</span>}
+    </>
+  );
+  return onClick ? (
+    <button className={`stat ${hot ? "hot" : ""}`} onClick={onClick}>
+      {body}
+    </button>
+  ) : (
+    <div className={`stat ${hot ? "hot" : ""}`}>{body}</div>
+  );
+}
+
+function CrewCard({
+  crew,
+  week,
+  onOpen,
+  onTeam,
+}: {
+  crew: OfficeAgent;
+  week?: { done: number; workMs: number };
+  onOpen: (v: WorkView) => void;
+  onTeam: () => void;
+}) {
   const { agent, state } = crew;
   const task = crew.active[0] ?? crew.last;
   const busy = state === "working" || state === "needs_input" || state === "queued";
@@ -227,6 +317,11 @@ function CrewCard({ crew, onOpen, onTeam }: { crew: OfficeAgent; onOpen: (v: Wor
           {agent.kind === "pm" ? "팀장" : [agent.profile.team, agent.role].filter(Boolean).join(" · ")}
         </span>
         <span className="crew-task small ellipsis">{busy && task ? task.taskTitle : "\u00a0"}</span>
+        {week && (
+          <span className="crew-week small">
+            이번 주 <b>{week.done}건</b> · {fmtWork(week.workMs)}
+          </span>
+        )}
       </span>
     </button>
   );

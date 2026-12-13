@@ -98,6 +98,7 @@ pub fn run() {
             commands::pm_send,
             commands::get_task_diff,
             commands::get_report_tasks,
+            commands::get_dashboard,
             commands::get_memory_notes,
             commands::mark_memory_notes_seen,
             commands::edit_memory_note,

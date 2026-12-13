@@ -337,6 +337,23 @@ export interface PmDecision {
   reportTaskIds?: number[];
 }
 
+/** 사장 대시보드 (S4) */
+export interface MemberWeek {
+  agentId: number;
+  done: number;
+  /** 이번 주 작업 시간 (ms) */
+  workMs: number;
+}
+
+export interface Dashboard {
+  doneToday: number;
+  doneWeek: number;
+  chatsWeek: number;
+  /** 따로 작업이 끝나 확인 후 적용하면 되는 일 */
+  awaitingApply: number;
+  members: MemberWeek[];
+}
+
 /** 팀원이 새로 기억한 것 (사장 확인 전) */
 export interface MemoryNote {
   id: number;
@@ -661,6 +678,7 @@ export const api = {
   pmSend: (goalId: number | null, text: string) => invoke<number>("pm_send", { goalId, text }),
 
   getTaskDiff: (taskId: number) => invoke<TaskDiff>("get_task_diff", { taskId }),
+  getDashboard: (todayMs: number, weekMs: number) => invoke<Dashboard>("get_dashboard", { todayMs, weekMs }),
   getMemoryNotes: () => invoke<MemoryNote[]>("get_memory_notes"),
   markMemoryNotesSeen: (ids: number[]) => invoke<void>("mark_memory_notes_seen", { ids }),
   /** 빈 문자열이면 그 기억을 지운다 */

@@ -151,6 +151,90 @@ pub fn pending_requests(conn: &Connection) -> AppResult<Vec<PendingRequest>> {
     Ok(rows.collect::<Result<_, _>>()?)
 }
 
+// ---------- 사장 대시보드 (S4) ----------
+
+/// 팀원별 이번 주 성과
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct MemberWeek {
+    pub agent_id: i64,
+    pub done: i64,
+    /// 이번 주 작업한 시간 (실행 시작~끝 합, ms)
+    pub work_ms: i64,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Dashboard {
+    /// 팀원이 끝낸 일 (위임·직접 작업, 성공한 실행 기준)
+    pub done_today: i64,
+    pub done_week: i64,
+    /// 이번 주 대화 수
+    pub chats_week: i64,
+    /// 따로 작업이 끝나서 사장이 확인 후 적용하면 되는 일
+    pub awaiting_apply: i64,
+    pub members: Vec<MemberWeek>,
+}
+
+/// 현재 프로젝트 기준 요약. 기준 시각(오늘 0시·이번 주 월요일 0시)은 사용자 시간대를 아는 화면이 넘긴다.
+pub fn dashboard(
+    conn: &Connection,
+    project_id: i64,
+    today_ms: i64,
+    week_ms: i64,
+) -> AppResult<Dashboard> {
+    const DONE: &str = "FROM runs r JOIN tasks t ON t.id = r.task_id
+         WHERE t.project_id = ?1 AND t.mode IN ('delegated', 'direct')
+           AND r.status = 'succeeded' AND r.ended_at >= ?2";
+    let count = |since: i64| -> rusqlite::Result<i64> {
+        conn.query_row(
+            &format!("SELECT COUNT(DISTINCT r.task_id) {DONE}"),
+            params![project_id, since],
+            |r| r.get(0),
+        )
+    };
+    let chats_week = conn.query_row(
+        "SELECT COUNT(DISTINCT t.id) FROM tasks t JOIN runs r ON r.task_id = t.id
+         WHERE t.project_id = ?1 AND t.mode = 'chat' AND r.created_at >= ?2",
+        params![project_id, week_ms],
+        |r| r.get(0),
+    )?;
+    let awaiting_apply = conn.query_row(
+        "SELECT COUNT(*) FROM tasks t JOIN workspaces w ON w.task_id = t.id
+         WHERE t.project_id = ?1 AND t.integration = 'none'
+           AND w.removed_at IS NULL AND w.head_commit IS NOT NULL
+           AND NOT EXISTS (SELECT 1 FROM runs r WHERE r.task_id = t.id
+                           AND r.status IN ('queued', 'running', 'waiting_for_approval', 'waiting_for_input'))",
+        params![project_id],
+        |r| r.get(0),
+    )?;
+    let mut stmt = conn.prepare(
+        "SELECT a.id,
+           (SELECT COUNT(DISTINCT r.task_id) FROM runs r JOIN tasks t ON t.id = r.task_id
+             WHERE t.project_id = ?1 AND t.agent_id = a.id AND t.mode IN ('delegated', 'direct')
+               AND r.status = 'succeeded' AND r.ended_at >= ?2),
+           (SELECT COALESCE(SUM(r.ended_at - r.started_at), 0) FROM runs r JOIN tasks t ON t.id = r.task_id
+             WHERE t.project_id = ?1 AND r.agent_id = a.id AND r.started_at IS NOT NULL AND r.ended_at >= ?2)
+         FROM agents a WHERE a.kind = 'worker' AND a.archived_at IS NULL ORDER BY a.id",
+    )?;
+    let members = stmt
+        .query_map(params![project_id, week_ms], |r| {
+            Ok(MemberWeek {
+                agent_id: r.get(0)?,
+                done: r.get(1)?,
+                work_ms: r.get(2)?,
+            })
+        })?
+        .collect::<Result<_, _>>()?;
+    Ok(Dashboard {
+        done_today: count(today_ms)?,
+        done_week: count(week_ms)?,
+        chats_week,
+        awaiting_apply,
+        members,
+    })
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentOverview {
@@ -279,6 +363,61 @@ mod tests {
             state_of(&[], Some(&r(Cancelled))),
             OfficeState::Idle,
             "사용자 중단은 오류가 아님"
+        );
+    }
+
+    #[test]
+    fn 대시보드는_기간별로_끝낸_일과_팀원_시간을_센다() {
+        let db = crate::db::Db::open_in_memory().unwrap();
+        let conn = db.conn().unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let p = crate::project::upsert(&conn, dir.path()).unwrap();
+        let w = crate::agent::create(
+            &conn,
+            &crate::agent::AgentInput {
+                name: "지은".into(),
+                role: "문서".into(),
+                instructions: String::new(),
+                model: None,
+                effort: None,
+                permission_mode: crate::agent::PermissionMode::AcceptEdits,
+                tools: vec!["Read".into()],
+                color: None,
+                profile: Default::default(),
+            },
+        )
+        .unwrap();
+        let cfg = crate::pm::run_config(&p, &w);
+        // (끝난 시각, 상태): 어제 성공 1, 오늘 성공 1, 오늘 실패 1
+        for (ended, status) in [(1_000, "succeeded"), (5_000, "succeeded"), (6_000, "failed")] {
+            let t = crate::task::create_task(&conn, p.id, w.id, "일").unwrap();
+            let run = crate::task::create_run(
+                &conn,
+                crate::task::NewRun {
+                    task_id: t.id,
+                    agent_id: w.id,
+                    prompt: "x",
+                    resume_session_id: None,
+                    config: &cfg,
+                    cwd: "/tmp",
+                },
+            )
+            .unwrap();
+            conn.execute(
+                "UPDATE runs SET status = ?1, started_at = ?2, ended_at = ?3 WHERE id = ?4",
+                params![status, ended - 500, ended, run.id],
+            )
+            .unwrap();
+        }
+        let d = dashboard(&conn, p.id, 4_000, 0).unwrap();
+        assert_eq!((d.done_today, d.done_week, d.awaiting_apply), (1, 2, 0));
+        assert_eq!(
+            d.members,
+            vec![MemberWeek {
+                agent_id: w.id,
+                done: 2,
+                work_ms: 1_500
+            }]
         );
     }
 }
