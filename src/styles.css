@@ -627,6 +627,22 @@ button.stat:active:not(:disabled) { background: var(--surface); transform: none;
 .access-opt:hover { border-color: var(--line-strong); }
 .access-opt.active { border: 2px solid var(--ink); padding: 8.5px 10.5px; background: var(--brand-soft); }
 .team-group { margin-top: 18px; }
+/* 팀 묶음 (S5) */
+.notice { margin: 0 0 8px; padding: 8px 12px; border-radius: var(--radius-sm); background: var(--brand-soft); font-weight: 700; }
+.pack-intro { display: flex; flex-direction: column; gap: 10px; margin-top: 8px; }
+.pack-intro p { margin: 0; }
+.pack-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.pack-card {
+  display: flex; flex-direction: column; gap: 6px; padding: 12px 14px 14px;
+  background: var(--surface); border: 2px solid var(--edge); border-radius: var(--radius); box-shadow: var(--pop-sm);
+}
+.pack-card > button { margin-top: auto; align-self: stretch; }
+.pack-faces { display: flex; gap: 2px; height: 74px; align-items: flex-end; padding: 0 4px; background: var(--brand-soft); border-radius: var(--radius-sm); margin-bottom: 4px; }
+.pack-faces svg { width: 46px; height: 70px; }
+.pack-faces svg.had { opacity: 0.35; }
+.pack-name { font-size: 17px; font-weight: 900; letter-spacing: -0.03em; }
+.chip.had { color: var(--muted); }
+.team-title.pick-one { margin-top: 18px; }
 .team-title { font-size: 14px; font-weight: 900; letter-spacing: -0.02em; margin: 0 0 8px; }
 
 /* ---------- 모달 ---------- */

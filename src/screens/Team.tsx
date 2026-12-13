@@ -7,6 +7,7 @@ import {
   type AgentInput,
   type AgentTemplate,
   type PermissionMode,
+  type TeamPack,
   type TemplateCatalog,
 } from "../api";
 import { AVATARS, AVATAR_LABEL, Character } from "../office/Character";
@@ -29,6 +30,8 @@ export function Team() {
   const [catalog, setCatalog] = useState<TemplateCatalog | null>(null);
   const [editing, setEditing] = useState<Editing | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [hiring, setHiring] = useState(false);
 
   // 대화용 어시스턴트는 팀원이 아니다
   const load = () =>
@@ -40,6 +43,34 @@ export function Team() {
     load();
     api.listTemplates().then(setCatalog).catch((e) => setError(errorMessage(e)));
   }, []);
+
+  /** 팀 묶음 고용: 이미 있는 역할은 건너뛰고, 이름·자리는 겹치지 않게 하나씩 고용한다 */
+  async function hirePack(pack: TeamPack) {
+    if (!catalog) return;
+    setHiring(true);
+    setError(null);
+    const team = [...agents];
+    const hired: string[] = [];
+    try {
+      for (const id of pack.members) {
+        const t = catalog.templates.find((x) => x.id === id);
+        if (!t || team.some((a) => a.profile.templateId === id)) continue;
+        const a = await api.createAgent(inputFromTemplate(t, team));
+        team.push(a);
+        hired.push(`${a.name}(${t.role})`);
+      }
+      setEditing(null);
+      setNotice(hired.length ? `${pack.name}: ${hired.join(", ")}을(를) 고용했어요.` : `${pack.name}의 역할은 이미 모두 있어요.`);
+    } catch (e) {
+      setError(errorMessage(e));
+      if (hired.length) setNotice(`${hired.join(", ")}까지 고용했어요.`);
+    } finally {
+      setHiring(false);
+      load();
+    }
+  }
+
+  const workers = agents.filter((a) => a.kind === "worker");
 
   async function save() {
     if (editing?.step !== "form") return;
@@ -99,6 +130,16 @@ export function Team() {
           고용과 대기에는 토큰이 들지 않습니다. 설정 변경은 실행 중인 작업에는 반영되지 않고 다음 실행부터 적용됩니다.
           역할 지침이 별도로 학습된 전문성을 보장하지는 않습니다.
         </p>
+        {notice && <p className="notice">{notice}</p>}
+        {workers.length === 0 && catalog && editing === null && (
+          <div className="pack-intro">
+            <p>
+              <strong>처음이라면 팀 묶음으로 시작해 보세요.</strong> 목적에 맞는 팀원을 한 번에 고용해요. 나중에 한 명씩 바꾸거나
+              내보낼 수 있어요.
+            </p>
+            <PackGrid catalog={catalog} agents={agents} busy={hiring} onHire={hirePack} />
+          </div>
+        )}
         {groupByTeam(agents, catalog?.teams ?? []).map(([team, members]) => (
           <div key={team} className="team-group">
             <h3 className="team-title">{team}</h3>
@@ -142,6 +183,10 @@ export function Team() {
 
       {editing?.step === "template" && catalog && (
         <TemplatePicker
+          catalog={catalog}
+          agents={agents}
+          busy={hiring}
+          onHirePack={hirePack}
           templates={catalog.templates}
           onPick={(t) => setEditing({ step: "form", id: null, isPm: false, input: inputFromTemplate(t, agents) })}
           onCancel={() => setEditing(null)}
@@ -181,11 +226,68 @@ function groupByTeam(agents: Agent[], teams: string[]): [string, Agent[]][] {
   return [...groups.entries()].filter(([, v]) => v.length > 0);
 }
 
+/** 팀 묶음 카드들 */
+function PackGrid({
+  catalog,
+  agents,
+  busy,
+  onHire,
+}: {
+  catalog: TemplateCatalog;
+  agents: Agent[];
+  busy: boolean;
+  onHire: (p: TeamPack) => void;
+}) {
+  return (
+    <div className="pack-grid">
+      {catalog.packs.map((p) => {
+        const members = p.members
+          .map((id) => catalog.templates.find((t) => t.id === id))
+          .filter((t): t is AgentTemplate => !!t);
+        const have = members.filter((t) => agents.some((a) => a.profile.templateId === t.id));
+        const left = members.length - have.length;
+        return (
+          <article key={p.id} className="pack-card">
+            <div className="pack-faces">
+              {members.map((t) => (
+                <svg key={t.id} viewBox="-20 -56 40 61" className={have.includes(t) ? "had" : ""} aria-hidden>
+                  <Character color={t.color} avatar={t.avatar} pose="stand" />
+                </svg>
+              ))}
+            </div>
+            <strong className="pack-name">{p.name}</strong>
+            <span className="small muted">{p.summary}</span>
+            <div className="row wrap">
+              {members.map((t) => (
+                <span key={t.id} className={`chip small ${have.includes(t) ? "had" : ""}`}>
+                  {t.role}
+                  {have.includes(t) ? " · 있음" : ""}
+                </span>
+              ))}
+            </div>
+            <button className="primary" disabled={busy || left === 0} onClick={() => onHire(p)}>
+              {busy ? "고용하는 중…" : left === 0 ? "이미 다 있어요" : `${left}명 한 번에 고용`}
+            </button>
+          </article>
+        );
+      })}
+    </div>
+  );
+}
+
 function TemplatePicker({
+  catalog,
+  agents,
+  busy,
+  onHirePack,
   templates,
   onPick,
   onCancel,
 }: {
+  catalog: TemplateCatalog;
+  agents: Agent[];
+  busy: boolean;
+  onHirePack: (p: TeamPack) => void;
   templates: AgentTemplate[];
   onPick: (t: AgentTemplate | null) => void;
   onCancel: () => void;
@@ -193,9 +295,12 @@ function TemplatePicker({
   return (
     <section className="card">
       <header className="card-header">
-        <h2>역할 선택</h2>
+        <h2>고용하기</h2>
         <button onClick={onCancel}>취소</button>
       </header>
+      <h3 className="team-title">팀 묶음으로 한 번에</h3>
+      <PackGrid catalog={catalog} agents={agents} busy={busy} onHire={onHirePack} />
+      <h3 className="team-title pick-one">한 명씩 고르기</h3>
       <div className="template-grid">
         {templates.map((t) => (
           <button key={t.id} className="template-card" onClick={() => onPick(t)}>

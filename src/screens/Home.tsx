@@ -221,7 +221,7 @@ export function Home({ onOpen, onTeam }: { onOpen: (v: WorkView) => void; onTeam
         </h2>
         {crew.length === 0 ? (
           <button className="crew-empty" onClick={onTeam}>
-            아직 팀원이 없어요. 큰 일을 맡기려면 먼저 팀원을 고용해 보세요 →
+            아직 팀원이 없어요. ‘출시 준비팀’ 같은 팀 묶음으로 한 번에 고용해 보세요 →
           </button>
         ) : (
           <div className="crew-grid">

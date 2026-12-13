@@ -167,10 +167,44 @@ pub const TEMPLATES: &[AgentTemplate] = &[
     },
 ];
 
+/// 팀 묶음 (S5): 처음 쓰는 사람이 역할을 하나씩 고르지 않고 목적별로 한 번에 고용한다
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TeamPack {
+    pub id: &'static str,
+    pub name: &'static str,
+    /// 언제 쓰면 좋은지 한 줄
+    pub summary: &'static str,
+    /// 템플릿 id (고용 순서)
+    pub members: &'static [&'static str],
+}
+
+pub const PACKS: &[TeamPack] = &[
+    TeamPack {
+        id: "launch",
+        name: "출시 준비팀",
+        summary: "서비스를 내보내기 전에 약관·안내 문서·화면 시안을 한 번에",
+        members: &["legal", "writer", "designer"],
+    },
+    TeamPack {
+        id: "dev",
+        name: "개발팀",
+        summary: "앱이나 웹을 만들 때 화면·서버·테스트를 나눠서",
+        members: &["frontend", "backend", "qa"],
+    },
+    TeamPack {
+        id: "office",
+        name: "사무 자동화팀",
+        summary: "자료를 살펴보고, 반복 작업을 자동화하고, 결과를 보고서로",
+        members: &["researcher", "automation", "writer"],
+    },
+];
+
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TemplateCatalog {
     pub templates: &'static [AgentTemplate],
+    pub packs: &'static [TeamPack],
     pub teams: &'static [&'static str],
     pub capabilities: &'static [&'static str],
     pub desk_count: i64,
@@ -179,6 +213,7 @@ pub struct TemplateCatalog {
 pub fn catalog() -> TemplateCatalog {
     TemplateCatalog {
         templates: TEMPLATES,
+        packs: PACKS,
         teams: TEAMS,
         capabilities: CAPABILITIES,
         desk_count: crate::agent::DESK_COUNT,
@@ -213,6 +248,20 @@ mod tests {
                 t.id
             );
             assert!(TEAMS.contains(&t.team), "{}", t.id);
+        }
+    }
+
+    #[test]
+    fn 팀_묶음은_있는_템플릿으로만_중복_없이() {
+        for p in PACKS {
+            assert!(!p.members.is_empty(), "{}", p.id);
+            for m in p.members {
+                assert!(TEMPLATES.iter().any(|t| t.id == *m), "{} → {m}", p.id);
+            }
+            let mut ids = p.members.to_vec();
+            ids.sort();
+            ids.dedup();
+            assert_eq!(ids.len(), p.members.len(), "{}", p.id);
         }
     }
 }

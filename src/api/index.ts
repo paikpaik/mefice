@@ -140,8 +140,18 @@ export interface AgentTemplate {
   avatar: string;
 }
 
+/** 팀 묶음 (S5): 목적별로 한 번에 고용 */
+export interface TeamPack {
+  id: string;
+  name: string;
+  summary: string;
+  /** 템플릿 id */
+  members: string[];
+}
+
 export interface TemplateCatalog {
   templates: AgentTemplate[];
+  packs: TeamPack[];
   teams: string[];
   capabilities: string[];
   deskCount: number;
