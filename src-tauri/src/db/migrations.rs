@@ -263,6 +263,10 @@ const MIGRATIONS: &[&str] = &[
     );
     CREATE INDEX idx_routines_due ON routines(enabled, next_run_at);
     "#,
+    // v14: 프로젝트 목록에서 빼기 (기록은 남기고 숨긴다. 같은 폴더를 다시 열면 돌아온다)
+    r#"
+    ALTER TABLE projects ADD COLUMN hidden_at INTEGER;
+    "#,
 ];
 
 pub fn migrate(conn: &mut Connection) -> AppResult<()> {

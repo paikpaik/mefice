@@ -326,8 +326,10 @@ pub fn run_once(conn: &Connection, id: i64) -> AppResult<Option<i64>> {
 pub fn due(conn: &Connection, now: i64) -> AppResult<Vec<i64>> {
     let ids: Vec<(i64, i64)> = conn
         .prepare(
-            "SELECT id, project_id FROM routines
-             WHERE enabled = 1 AND next_run_at IS NOT NULL AND next_run_at <= ?1 ORDER BY next_run_at",
+            "SELECT r.id, r.project_id FROM routines r JOIN projects p ON p.id = r.project_id
+             WHERE r.enabled = 1 AND r.next_run_at IS NOT NULL AND r.next_run_at <= ?1
+               AND p.hidden_at IS NULL
+             ORDER BY r.next_run_at",
         )?
         .query_map([now], |r| Ok((r.get(0)?, r.get(1)?)))?
         .collect::<Result<_, _>>()?;

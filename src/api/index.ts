@@ -349,6 +349,21 @@ export interface PmDecision {
   reportTaskIds?: number[];
 }
 
+/** 프로젝트 전환 메뉴 요약 */
+export interface ProjectSummary {
+  id: number;
+  name: string;
+  path: string;
+  exists: boolean;
+  lastOpenedAt: number;
+  current: boolean;
+  /** 사장이 답해야 하는 요청 */
+  pending: number;
+  /** 진행 중인 일 (대화 제외) */
+  running: number;
+  awaitingApply: number;
+}
+
 /** 반복 업무 (S6) */
 export interface RoutineSchedule {
   kind: "daily" | "weekdays" | "weekly" | "monthly";
@@ -740,6 +755,11 @@ export const api = {
   getAppState: () => invoke<AppState>("get_app_state"),
   openProject: (path: string) => invoke<ProjectView>("open_project", { path }),
   refreshProject: (id: number) => invoke<ProjectView>("refresh_project", { id }),
+  listProjects: () => invoke<ProjectSummary[]>("list_projects"),
+  switchProject: (id: number) => invoke<ProjectView>("switch_project", { id }),
+  renameProject: (id: number, name: string) => invoke<void>("rename_project", { id, name }),
+  /** 목록에서 빼기 (기록은 남음, 같은 폴더를 다시 열면 돌아옴) */
+  hideProject: (id: number) => invoke<void>("hide_project", { id }),
   updateProjectInstructions: (id: number, instructions: string) =>
     invoke<Project>("update_project_instructions", { id, instructions }),
   updateSettings: (settings: AppSettings) => invoke<AppSettings>("update_settings", { settings }),

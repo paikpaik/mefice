@@ -132,13 +132,14 @@ pub struct PendingRequest {
     pub agent_name: String,
 }
 
-pub fn pending_requests(conn: &Connection) -> AppResult<Vec<PendingRequest>> {
+/// 이 프로젝트에서 사장이 답해야 하는 요청 (다른 프로젝트 것은 프로젝트 전환 메뉴에서 숫자로 보여 준다)
+pub fn pending_requests(conn: &Connection, project_id: i64) -> AppResult<Vec<PendingRequest>> {
     let mut stmt = conn.prepare(
         "SELECT ap.id, ap.tool_name, t.id, t.title, t.mode, a.name
          FROM approvals ap JOIN runs r ON r.id = ap.run_id JOIN tasks t ON t.id = r.task_id JOIN agents a ON a.id = r.agent_id
-         WHERE ap.status = 'pending' ORDER BY ap.id",
+         WHERE ap.status = 'pending' AND t.project_id = ?1 ORDER BY ap.id",
     )?;
-    let rows = stmt.query_map([], |r| {
+    let rows = stmt.query_map([project_id], |r| {
         Ok(PendingRequest {
             approval_id: r.get(0)?,
             tool_name: r.get(1)?,
@@ -176,6 +177,19 @@ pub struct Dashboard {
     pub members: Vec<MemberWeek>,
 }
 
+/// 따로 작업이 끝나 사장이 확인 후 적용하면 되는 일 수
+pub fn awaiting_apply(conn: &Connection, project_id: i64) -> AppResult<i64> {
+    Ok(conn.query_row(
+        "SELECT COUNT(*) FROM tasks t JOIN workspaces w ON w.task_id = t.id
+         WHERE t.project_id = ?1 AND t.integration = 'none'
+           AND w.removed_at IS NULL AND w.head_commit IS NOT NULL
+           AND NOT EXISTS (SELECT 1 FROM runs r WHERE r.task_id = t.id
+                           AND r.status IN ('queued', 'running', 'waiting_for_approval', 'waiting_for_input'))",
+        params![project_id],
+        |r| r.get(0),
+    )?)
+}
+
 /// 현재 프로젝트 기준 요약. 기준 시각(오늘 0시·이번 주 월요일 0시)은 사용자 시간대를 아는 화면이 넘긴다.
 pub fn dashboard(
     conn: &Connection,
@@ -199,15 +213,7 @@ pub fn dashboard(
         params![project_id, week_ms],
         |r| r.get(0),
     )?;
-    let awaiting_apply = conn.query_row(
-        "SELECT COUNT(*) FROM tasks t JOIN workspaces w ON w.task_id = t.id
-         WHERE t.project_id = ?1 AND t.integration = 'none'
-           AND w.removed_at IS NULL AND w.head_commit IS NOT NULL
-           AND NOT EXISTS (SELECT 1 FROM runs r WHERE r.task_id = t.id
-                           AND r.status IN ('queued', 'running', 'waiting_for_approval', 'waiting_for_input'))",
-        params![project_id],
-        |r| r.get(0),
-    )?;
+    let awaiting_apply = awaiting_apply(conn, project_id)?;
     let mut stmt = conn.prepare(
         "SELECT a.id,
            (SELECT COUNT(DISTINCT r.task_id) FROM runs r JOIN tasks t ON t.id = r.task_id
@@ -292,7 +298,7 @@ mod tests {
             },
         )
         .unwrap();
-        assert!(pending_requests(&conn).unwrap().is_empty());
+        assert!(pending_requests(&conn, p.id).unwrap().is_empty());
         let ap = crate::task::create_approval(
             &conn,
             run.id,
@@ -303,7 +309,8 @@ mod tests {
             &serde_json::Value::Null,
         )
         .unwrap();
-        let list = pending_requests(&conn).unwrap();
+        let list = pending_requests(&conn, p.id).unwrap();
+        assert!(pending_requests(&conn, p.id + 1).unwrap().is_empty(), "다른 프로젝트 요청은 섞이지 않는다");
         assert_eq!(list.len(), 1);
         assert_eq!(list[0].approval_id, ap.id);
         assert_eq!(list[0].task_id, t.id);

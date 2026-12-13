@@ -2,6 +2,8 @@ import { useContext, useEffect, useState } from "react";
 import { DevModeContext } from "../plain";
 import { open } from "@tauri-apps/plugin-dialog";
 import { UsageScreen } from "./UsageScreen";
+import { ProjectTabs, folderColor } from "../components/ProjectTabs";
+import { useProjects } from "../components/ProjectMenu";
 import { ACCENTS, MODES, loadTheme, saveTheme, type Theme } from "../theme";
 import {
   api,
@@ -117,8 +119,11 @@ function ProjectSection({ project, onChange }: { project: ProjectView; onChange:
   const { git } = project;
   const dev = useContext(DevModeContext);
   const canIsolate = git.isRepo && git.head != null;
+  const projects = useProjects(project.id);
   return (
-    <section className="card">
+    <section className="project-folder" style={{ ["--folder" as string]: folderColor(project.id) }}>
+      <ProjectTabs list={projects.list} currentId={project.id} onChange={onChange} />
+      <div className="folder-body" key={project.id}>
       <header className="card-header">
         <h2>프로젝트</h2>
         <div className="row">
@@ -184,6 +189,7 @@ function ProjectSection({ project, onChange }: { project: ProjectView; onChange:
           지침 저장
         </button>
         {status && <span className="muted">{status}</span>}
+      </div>
       </div>
     </section>
   );

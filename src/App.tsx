@@ -8,6 +8,7 @@ import { Home } from "./screens/Home";
 import { Work, type WorkView } from "./screens/Work";
 import { TeamScreen } from "./screens/TeamScreen";
 import { QuitDialog } from "./components/QuitDialog";
+import { ProjectMenu, useProjects } from "./components/ProjectMenu";
 import { DevModeContext } from "./plain";
 import { applyTheme, loadTheme } from "./theme";
 import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
@@ -61,7 +62,15 @@ export default function App() {
       .finally(() => setLoading(false));
   }, []);
 
-  // 상단 "홈" 옆 숫자 = 사장이 답해야 하는 요청 수. 실행 상태가 바뀔 때만 다시 센다.
+  const projects = useProjects(project?.id ?? null);
+
+  // 프로젝트를 바꾸면 이전 프로젝트에서 열어 둔 대화·작업을 닫는다
+  const changeProject = (p: ProjectView) => {
+    setProject(p);
+    setWork({ kind: "chat", id: null, nonce: Date.now() });
+  };
+
+  // 상단 "홈" 옆 숫자 = 이 프로젝트에서 사장이 답해야 하는 요청 수. 실행 상태가 바뀔 때만 다시 센다.
   useEffect(() => {
     const load = () =>
       api
@@ -73,7 +82,7 @@ export default function App() {
     return () => {
       un.then((f) => f());
     };
-  }, []);
+  }, [project?.id]);
 
   if (loading) return <div className="center muted">불러오는 중…</div>;
   if (loadError || !settings) return <div className="center error">앱 상태를 불러오지 못했습니다: {loadError}</div>;
@@ -97,9 +106,7 @@ export default function App() {
             ))}
           </nav>
           <div className="topbar-right">
-            <button className="project-chip" title={project.path} onClick={() => setTab("settings")}>
-              {project.name}
-            </button>
+            <ProjectMenu project={project} list={projects.list} reload={projects.reload} onChange={changeProject} />
             <button
               className={`icon-only ${tab === "settings" ? "active" : ""}`}
               aria-label="설정"
@@ -110,7 +117,7 @@ export default function App() {
             </button>
           </div>
         </header>
-        <main className="content">
+        <main className="content" key={project.id}>
           {tab === "home" && <Home onOpen={openWork} onTeam={() => setTab("team")} />}
           {tab === "work" && (
             <Work
@@ -125,7 +132,7 @@ export default function App() {
             <Settings
               project={project}
               settings={settings}
-              onProjectChange={setProject}
+              onProjectChange={(p) => (p.id === project.id ? setProject(p) : changeProject(p))}
               onSettingsChange={setSettings}
             />
           )}

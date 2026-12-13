@@ -291,10 +291,87 @@ button.chip { cursor: pointer; }
   max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   font-size: 12px; font-weight: 700; padding: 5px 12px; color: var(--muted); border-radius: 999px;
 }
+/* 프로젝트 전환 메뉴 */
+.project-menu { position: relative; min-width: 0; }
+.project-chip { display: inline-flex; align-items: center; gap: 6px; }
+.project-chip.active { border-color: var(--ink); color: var(--text); }
+.project-chip .caret { font-size: 10px; opacity: 0.7; }
+.project-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); border: 1.5px solid var(--ink); flex-shrink: 0; }
+.project-pop {
+  position: absolute; right: 0; top: calc(100% + 8px); z-index: 60; width: 380px; max-height: 70vh; overflow: auto;
+  background: var(--surface); border: 2px solid var(--edge); border-radius: var(--radius); box-shadow: var(--pop);
+  padding: 8px; display: flex; flex-direction: column; gap: 4px;
+}
+.project-pop-title { font-size: 12px; font-weight: 800; color: var(--muted); padding: 4px 8px 2px; }
+.project-pop ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.project-pop li { position: relative; border-radius: var(--radius-sm); }
+.project-pop li:hover, .project-pop li.current { background: var(--hover); }
+.project-pop li.current { background: var(--brand-soft); }
+.project-item {
+  width: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left;
+  border: none; background: none; padding: 8px 90px 8px 10px; font-weight: 500; min-width: 0;
+}
+.project-item:hover:not(:disabled) { background: none; }
+.project-item-name { display: flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; }
+.project-item-name strong { font-weight: 800; }
+.project-item .small { max-width: 100%; }
+.project-check { font-weight: 900; }
+.project-badges { display: flex; flex-wrap: wrap; gap: 4px; }
+.project-badges:empty { display: none; }
+.project-item-actions { position: absolute; top: 6px; right: 6px; display: flex; gap: 2px; opacity: 0; }
+.project-pop li:hover .project-item-actions, .project-item-actions:focus-within { opacity: 1; }
+.project-rename { display: flex; gap: 6px; padding: 6px; }
+.project-rename input { flex: 1; min-width: 0; }
+.project-pop-error { margin: 2px 8px; }
+.project-open { border-style: dashed; margin-top: 4px; }
 .icon-only { width: 34px; height: 34px; padding: 0; display: grid; place-items: center; font-size: 16px; border-color: transparent; background: none; color: var(--muted); }
 .icon-only:hover:not(:disabled), .icon-only.active { background: var(--hover); color: var(--text); border-color: transparent; }
 
-.content { overflow: auto; padding: 26px 28px; min-height: 0; }
+.content {
+  overflow: auto; padding: 26px 28px; min-height: 0;
+}
+
+/* ---------- 파일철 (설정 > 프로젝트) ---------- */
+.project-folder { display: flex; flex-direction: column; }
+.folder-body {
+  background: var(--surface); border: 2px solid var(--edge); border-top: none; border-radius: 0 0 var(--radius) var(--radius);
+  padding: 16px 20px 18px; animation: folder-in 0.22s ease-out;
+}
+@keyframes folder-in { from { opacity: 0.4; transform: translateY(6px); } }
+.folder-tabs {
+  position: relative; display: flex; align-items: flex-end; gap: 4px; height: 46px; padding: 0 14px;
+  overflow: hidden;
+}
+/* 본문 윗선: 꽂혀 있는 탭은 이 선 아래로 숨고, 현재 탭만 선을 덮어 본문과 이어진다 */
+.folder-tabs::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: var(--edge); z-index: 2;
+}
+.folder-tab {
+  position: relative; z-index: 1; flex-shrink: 0;
+  display: inline-flex; align-items: center; gap: 6px; max-width: 200px; height: 38px; padding: 0 16px 12px;
+  border: 2px solid var(--edge); border-bottom: none; border-radius: 12px 12px 0 0;
+  background: color-mix(in srgb, var(--folder) 45%, var(--surface));
+  color: var(--text); font-weight: 800; font-size: 13px;
+  /* 평소엔 본문 뒤에 꽂혀 윗부분만 보인다 */
+  transform: translateY(14px);
+  transition: transform 0.16s cubic-bezier(0.2, 0.9, 0.3, 1.2), background 0.12s;
+}
+.folder-tab:hover:not(:disabled) { transform: translateY(5px); border-color: var(--edge); background: color-mix(in srgb, var(--folder) 60%, var(--surface)); }
+.folder-tab.current, .folder-tab.current:hover:not(:disabled) {
+  z-index: 3; transform: translateY(0); height: 42px; padding-bottom: 4px; cursor: default;
+  background: var(--surface); box-shadow: inset 0 4px 0 var(--folder);
+}
+.folder-tab.opening { transform: translateY(2px); }
+.folder-label { max-width: 150px; }
+.folder-tab .nav-count { flex-shrink: 0; }
+.folder-tab.add { min-width: 38px; justify-content: center; padding: 0 0 12px; font-size: 18px; background: var(--bg); color: var(--muted); border-style: dashed; }
+.folder-tab.add:hover:not(:disabled) { background: var(--brand-soft); color: var(--text); }
+.folder-more { align-self: flex-start; margin-top: 12px; font-size: 12px; font-weight: 800; color: var(--muted); padding: 0 4px; }
+.folder-error { align-self: center; margin-left: 8px; white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) {
+  .folder-tab { transition: none; }
+  .folder-body { animation: none; }
+}
 
 /* ---------- 카드·폼 ---------- */
 .card {
@@ -900,7 +977,8 @@ button.ghost:hover:not(:disabled) { color: var(--danger); border-color: transpar
   .chat, .pm, .tasks-body { grid-template-columns: 1fr; }
   .chat-list, .goal-list, .task-list { max-height: 180px; }
   .topbar { gap: 12px; padding: 0 12px; }
-  .project-chip { display: none; }
+  .project-chip { max-width: 140px; }
+  .project-pop { width: min(380px, calc(100vw - 24px)); }
   .form-grid, .form-grid.three, .hire-layout { grid-template-columns: 1fr; }
   .content { padding: 16px; }
 }

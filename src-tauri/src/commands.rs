@@ -70,6 +70,50 @@ pub async fn open_project(db: State<'_, Db>, path: String) -> AppResult<ProjectV
     view(project).await
 }
 
+/// 프로젝트 전환 메뉴: 등록된 프로젝트와 각각의 확인 요청·진행·적용 대기 수
+#[tauri::command]
+pub async fn list_projects(db: State<'_, Db>) -> AppResult<Vec<project::ProjectSummary>> {
+    let conn = db.conn()?;
+    let current = settings::current_project_id(&conn)?;
+    project::list_summaries(&conn, current)
+}
+
+/// 등록된 프로젝트로 전환한다 (폴더 선택 창 없이)
+#[tauri::command]
+pub async fn switch_project(db: State<'_, Db>, id: i64) -> AppResult<ProjectView> {
+    let project = {
+        let conn = db.conn()?;
+        let p = project::get(&conn, id)?.ok_or_else(|| AppError::NotFound(format!("프로젝트 #{id}")))?;
+        if !std::path::Path::new(&p.path).is_dir() {
+            return Err(AppError::InvalidInput(format!(
+                "폴더를 찾을 수 없어요: {}. 옮겼다면 '다른 폴더 열기'로 새 위치를 열어 주세요",
+                p.path
+            )));
+        }
+        let p = project::touch(&conn, id)?;
+        settings::set_current_project_id(&conn, id)?;
+        p
+    };
+    view(project).await
+}
+
+#[tauri::command]
+pub async fn rename_project(db: State<'_, Db>, id: i64, name: String) -> AppResult<()> {
+    project::rename(&*db.conn()?, id, &name).map(|_| ())
+}
+
+/// 목록에서 빼기 (기록은 남음). 지금 열린 프로젝트는 뺄 수 없다
+#[tauri::command]
+pub async fn hide_project(db: State<'_, Db>, id: i64) -> AppResult<()> {
+    let conn = db.conn()?;
+    if settings::current_project_id(&conn)? == Some(id) {
+        return Err(AppError::InvalidInput(
+            "지금 열린 프로젝트는 뺄 수 없어요. 다른 프로젝트로 바꾼 뒤 빼 주세요".into(),
+        ));
+    }
+    project::hide(&conn, id)
+}
+
 /// Git 상태 등을 다시 읽는다.
 #[tauri::command]
 pub async fn refresh_project(db: State<'_, Db>, id: i64) -> AppResult<ProjectView> {
@@ -903,7 +947,9 @@ pub async fn set_boss(db: State<'_, Db>, boss: settings::Boss) -> AppResult<sett
 pub async fn get_pending_requests(
     db: State<'_, Db>,
 ) -> AppResult<Vec<crate::office::PendingRequest>> {
-    crate::office::pending_requests(&*db.conn()?)
+    let conn = db.conn()?;
+    let project = current_project(&conn)?;
+    crate::office::pending_requests(&conn, project.id)
 }
 
 // ---------- 처음 실행 안내 (A단계 8번) ----------
