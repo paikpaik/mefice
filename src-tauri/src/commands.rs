@@ -710,6 +710,35 @@ pub async fn restore_checkpoint(
     executor.restore_checkpoint(checkpoint_id).await
 }
 
+/// 사장이 아직 확인하지 않은 새 기억 (S2)
+#[tauri::command]
+pub async fn get_memory_notes(db: State<'_, Db>) -> AppResult<Vec<crate::memory::MemoryNote>> {
+    crate::memory::unseen(&*db.conn()?)
+}
+
+/// 새 기억을 확인했다고 표시
+#[tauri::command]
+pub async fn mark_memory_notes_seen(db: State<'_, Db>, ids: Vec<i64>) -> AppResult<()> {
+    crate::memory::mark_seen(&*db.conn()?, &ids)
+}
+
+/// 새 기억 하나를 고친다 (빈 문자열이면 지움). 팀원 노트도 함께 바뀐다
+#[tauri::command]
+pub async fn edit_memory_note(db: State<'_, Db>, id: i64, text: String) -> AppResult<()> {
+    crate::memory::edit_note(&*db.conn()?, id, &text)
+}
+
+/// 회사 지침 (모든 팀원 공통)
+#[tauri::command]
+pub async fn get_company_rules(db: State<'_, Db>) -> AppResult<String> {
+    crate::memory::company_rules(&*db.conn()?)
+}
+
+#[tauri::command]
+pub async fn set_company_rules(db: State<'_, Db>, text: String) -> AppResult<String> {
+    crate::memory::set_company_rules(&*db.conn()?, &text)
+}
+
 /// 팀원 업무 기억 노트를 고친다 (사장이 직접 편집)
 #[tauri::command]
 pub async fn set_agent_memory(

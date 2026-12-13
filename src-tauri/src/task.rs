@@ -458,7 +458,9 @@ pub fn create_run(conn: &Connection, n: NewRun) -> AppResult<Run> {
 }
 
 /// 사용량 구분 역할(pm | worker | review)을 지정해 Run을 만든다.
+/// 모든 실행이 거치는 곳이라 회사 지침(모든 팀원 공통)도 여기서 설정 스냅샷에 붙인다.
 pub fn create_run_with_role(conn: &Connection, n: NewRun, role: &str) -> AppResult<Run> {
+    let config = crate::memory::with_company_rules(conn, n.config)?;
     let attempt: i64 = conn.query_row(
         "SELECT COALESCE(MAX(attempt), 0) + 1 FROM runs WHERE task_id = ?1",
         [n.task_id],
@@ -473,7 +475,7 @@ pub fn create_run_with_role(conn: &Connection, n: NewRun, role: &str) -> AppResu
             attempt,
             n.prompt,
             n.resume_session_id,
-            serde_json::to_string(n.config)?,
+            serde_json::to_string(&config)?,
             n.cwd,
             now_ms(),
             role

@@ -337,6 +337,19 @@ export interface PmDecision {
   reportTaskIds?: number[];
 }
 
+/** 팀원이 새로 기억한 것 (사장 확인 전) */
+export interface MemoryNote {
+  id: number;
+  agentId: number;
+  agentName: string;
+  agentColor: string;
+  agentAvatar: string;
+  text: string;
+  taskId: number | null;
+  taskTitle: string | null;
+  createdAt: number;
+}
+
 /** 결과 보고서: 작업별 바뀐 파일 */
 export interface ReportTask {
   taskId: number;
@@ -648,6 +661,12 @@ export const api = {
   pmSend: (goalId: number | null, text: string) => invoke<number>("pm_send", { goalId, text }),
 
   getTaskDiff: (taskId: number) => invoke<TaskDiff>("get_task_diff", { taskId }),
+  getMemoryNotes: () => invoke<MemoryNote[]>("get_memory_notes"),
+  markMemoryNotesSeen: (ids: number[]) => invoke<void>("mark_memory_notes_seen", { ids }),
+  /** 빈 문자열이면 그 기억을 지운다 */
+  editMemoryNote: (id: number, text: string) => invoke<void>("edit_memory_note", { id, text }),
+  getCompanyRules: () => invoke<string>("get_company_rules"),
+  setCompanyRules: (text: string) => invoke<string>("set_company_rules", { text }),
   getReportTasks: (taskIds: number[]) => invoke<ReportTask[]>("get_report_tasks", { taskIds }),
   readReportFile: (taskId: number, path: string) => invoke<FilePreview>("read_report_file", { taskId, path }),
   startChat: (text: string, options: ChatOptions, images: ImageAttachment[] = []) =>

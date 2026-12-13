@@ -132,13 +132,17 @@ fn safe_relative(path: &str) -> AppResult<&Path> {
     if ok {
         Ok(p)
     } else {
-        Err(AppError::InvalidInput(format!("열 수 없는 경로입니다: {path}")))
+        Err(AppError::InvalidInput(format!(
+            "열 수 없는 경로입니다: {path}"
+        )))
     }
 }
 
 fn to_preview(path: &str, bytes: &[u8]) -> AppResult<FilePreview> {
     if bytes.contains(&0) {
-        return Err(AppError::InvalidInput("미리볼 수 없는 파일 형식입니다".into()));
+        return Err(AppError::InvalidInput(
+            "미리볼 수 없는 파일 형식입니다".into(),
+        ));
     }
     let truncated = bytes.len() > PREVIEW_MAX_BYTES;
     let mut end = bytes.len().min(PREVIEW_MAX_BYTES);

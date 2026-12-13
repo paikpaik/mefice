@@ -10,12 +10,14 @@ import {
   type ChatOptions,
   type ChatSummary,
   type GoalSummary,
+  type MemoryNote,
   type OfficeAgent,
   type OfficeState,
   type PendingRequest,
 } from "../api";
 import { Composer } from "../chat/Composer";
 import { Character } from "../office/Character";
+import { MemoryNotes } from "../components/MemoryNotes";
 import type { WorkView } from "./Work";
 
 const REQUEST_LABEL: Record<string, string> = {
@@ -71,16 +73,18 @@ export function Home({ onOpen, onTeam }: { onOpen: (v: WorkView) => void; onTeam
   const [boss, setBoss] = useState<Boss | null>(null);
   const [pending, setPending] = useState<PendingRequest[]>([]);
   const [crew, setCrew] = useState<OfficeAgent[]>([]);
+  const [memory, setMemory] = useState<MemoryNote[]>([]);
   const [items, setItems] = useState<Item[]>([]);
   const [options, setOptions] = useState<ChatOptions>(defaultChatOptions);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(
     () =>
-      Promise.all([api.getPendingRequests(), api.listChats(), api.listGoals(), api.getOfficeState()])
-        .then(([p, chats, goals, office]) => {
+      Promise.all([api.getPendingRequests(), api.listChats(), api.listGoals(), api.getOfficeState(), api.getMemoryNotes()])
+        .then(([p, chats, goals, office, notes]) => {
           setPending(p);
           setCrew(office);
+          setMemory(notes);
           setItems([...chats.map(chatItem), ...goals.map(goalItem)].sort((a, b) => b.at - a.at));
         })
         .catch((e) => setError(errorMessage(e))),
@@ -160,6 +164,8 @@ export function Home({ onOpen, onTeam }: { onOpen: (v: WorkView) => void; onTeam
           </ul>
         </section>
       )}
+
+      {memory.length > 0 && <MemoryNotes notes={memory} onChange={load} />}
 
       <section className="home-crew">
         <h2 className="block-title">

@@ -206,6 +206,18 @@ const MIGRATIONS: &[&str] = &[
     r#"
     ALTER TABLE agents ADD COLUMN memory TEXT NOT NULL DEFAULT '';
     "#,
+    // v11: 새로 기억한 것 알림 (S2). 사장이 확인하면 seen_at을 채운다.
+    r#"
+    CREATE TABLE memory_notes (
+        id         INTEGER PRIMARY KEY,
+        agent_id   INTEGER NOT NULL REFERENCES agents(id),
+        text       TEXT    NOT NULL,
+        task_id    INTEGER REFERENCES tasks(id),
+        created_at INTEGER NOT NULL,
+        seen_at    INTEGER
+    );
+    CREATE INDEX idx_memory_notes_unseen ON memory_notes(seen_at);
+    "#,
 ];
 
 pub fn migrate(conn: &mut Connection) -> AppResult<()> {

@@ -42,7 +42,7 @@ impl AppSettings {
     }
 }
 
-fn get_raw(conn: &Connection, key: &str) -> AppResult<Option<String>> {
+pub(crate) fn get_raw(conn: &Connection, key: &str) -> AppResult<Option<String>> {
     Ok(conn
         .query_row("SELECT value FROM settings WHERE key = ?1", [key], |r| {
             r.get(0)
@@ -50,7 +50,7 @@ fn get_raw(conn: &Connection, key: &str) -> AppResult<Option<String>> {
         .optional()?)
 }
 
-fn set_raw(conn: &Connection, key: &str, value: &str) -> AppResult<()> {
+pub(crate) fn set_raw(conn: &Connection, key: &str, value: &str) -> AppResult<()> {
     conn.execute(
         "INSERT INTO settings (key, value) VALUES (?1, ?2)
          ON CONFLICT(key) DO UPDATE SET value = excluded.value",

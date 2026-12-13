@@ -51,3 +51,8 @@
   - `src-tauri/src/report.rs`: 작업별 바뀐 파일(격리 작업은 git, 아니면 도구 기록), 파일 미리보기(격리 작업은 스냅샷 커밋 `git show`, 아니면 프로젝트 폴더). 상대 경로만 허용, 200KB 제한, 바이너리 거절. 명령 `get_report_tasks`, `read_report_file`.
   - `src/components/ReportCard.tsx`: 요약 · 한 일 · 확인할 것 체크(기기별 저장) · 작업별 바뀐 파일과 적용 상태 · "확인하고 적용" → 작업 화면. 미리보기: md는 문서 렌더, html은 스크립트 막힌 샌드박스, 그 외 텍스트.
   - 테스트: 경로 안전, 미리보기 자르기, 보고 payload·보고 대상 작업. 단위 77개 통과, clippy 0. 실제 PM 호출(live) 검증은 아직.
+- 2026-12-13 S2 기억 알림·회사 지침 완료:
+  - DB v11 `memory_notes`(팀원·내용·작업·확인 시각). `memory::absorb`가 이미 아는 항목을 빼고 새 항목만 알림으로 남긴다.
+  - 홈 "새로 기억한 것": 팀원별 묶음("지은이 새로 기억한 것 2개"), 항목마다 맞아요·고치기·지우기, "모두 맞아요". 고치기·지우기는 팀원 노트의 같은 줄도 함께 바꾼다.
+  - 회사 지침: settings `company_rules`(1500자 상한). `task::create_run_with_role`에서 모든 실행(PM·팀원·대화) 설정에 한 번만 붙인다. 팀 화면 위쪽 카드에서 편집. 폴더별 지침(설정)과 달리 모든 폴더 공통.
+  - 명령: get_memory_notes, mark_memory_notes_seen, edit_memory_note, get_company_rules, set_company_rules. 단위 79개 통과, clippy 0.

@@ -452,7 +452,7 @@ impl<R: Runtime> Executor<R> {
                     .is_ok_and(|a| a.kind == crate::agent::KIND_WORKER)
                 && let Ok(Some(report)) = task::last_result_text(&conn, run_id)
             {
-                let _ = crate::memory::absorb(&conn, run.agent_id, &report);
+                let _ = crate::memory::absorb(&conn, run.agent_id, &report, Some(run.task_id));
             }
             // 런타임이 사용량을 한 번도 주지 않은 Run은 "미제공"으로 남긴다 (0으로 가정하지 않음)
             if let Ok(run) = task::get_run(&conn, run_id) {
