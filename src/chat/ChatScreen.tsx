@@ -30,7 +30,13 @@ function activityLabel(a: string | null): string | null {
 }
 
 /** 대화 화면 (v0.2 A단계 1번): 공식 Claude Code 대화 UI와 같은 기능을 Mefice 디자인으로 */
-export function ChatScreen({ initialChatId = null }: { initialChatId?: number | null }) {
+interface ScreenProps {
+  initialChatId?: number | null;
+  /** 대화를 팀에게 넘겨 PM 목표가 만들어졌을 때 */
+  onHandoff?: (goalId: number) => void;
+}
+
+export function ChatScreen({ initialChatId = null, onHandoff }: ScreenProps) {
   const [chats, setChats] = useState<ChatSummary[]>([]);
   const [selected, setSelected] = useState<number | null>(initialChatId);
   const [error, setError] = useState<string | null>(null);
@@ -64,7 +70,7 @@ export function ChatScreen({ initialChatId = null }: { initialChatId?: number | 
         {selected === null ? (
           <NewChat onStarted={(id) => { setSelected(id); loadChats(); }} />
         ) : (
-          <ChatView key={selected} chatId={selected} onNewChat={() => setSelected(null)} />
+          <ChatView key={selected} chatId={selected} onNewChat={() => setSelected(null)} onHandoff={onHandoff} />
         )}
       </section>
     </div>
@@ -89,7 +95,15 @@ function NewChat({ onStarted }: { onStarted: (id: number) => void }) {
   );
 }
 
-function ChatView({ chatId, onNewChat }: { chatId: number; onNewChat: () => void }) {
+function ChatView({
+  chatId,
+  onNewChat,
+  onHandoff,
+}: {
+  chatId: number;
+  onNewChat: () => void;
+  onHandoff?: (goalId: number) => void;
+}) {
   const [detail, setDetail] = useState<ChatDetail | null>(null);
   const [events, setEvents] = useState<StoredEvent[]>([]);
   const [stream, setStream] = useState("");
@@ -181,6 +195,8 @@ function ChatView({ chatId, onNewChat }: { chatId: number; onNewChat: () => void
     return null;
   }, [events]);
 
+  const handoff = useMemo(() => handoffOf(events), [events]);
+
   if (!detail) return <p className="muted">{error ?? "불러오는 중…"}</p>;
 
   return (
@@ -196,6 +212,15 @@ function ChatView({ chatId, onNewChat }: { chatId: number; onNewChat: () => void
         {detail.pending.map((ap) => (
           <RequestCard key={ap.id} ap={ap} onError={setError} />
         ))}
+        {handoff && !busy && (
+          <HandoffCard
+            chatId={chatId}
+            handoff={handoff}
+            onDone={onHandoff}
+            onStay={() => api.chatSend(chatId, "팀에게 넘기지 말고 여기서 직접 진행해 줘.").catch((e) => setError(errorMessage(e)))}
+            onError={setError}
+          />
+        )}
         {run?.status === "failed" && run.error && <p className="error small">{run.error}</p>}
         <div ref={endRef} />
       </div>
@@ -265,7 +290,7 @@ function MessageList({ events }: { events: StoredEvent[] }) {
           case "text":
             return (
               <div key={key} className="msg-assistant">
-                <Markdown text={e.text} />
+                <Markdown text={stripHandoff(e.text)} />
               </div>
             );
           case "tool_use":
@@ -364,6 +389,124 @@ function CheckpointLine({ e, done }: { e: Extract<StoredEvent, { kind: "checkpoi
         </button>
       )}
       {error && <span className="error">{error}</span>}
+    </div>
+  );
+}
+
+// ---------- 팀에게 넘기기 (큰 일은 대화 비서가 [팀에게] 표시로 제안한다) ----------
+
+const HANDOFF_MARK = "[팀에게]";
+
+interface Handoff {
+  /** 이 제안을 구분하는 키 (같은 제안을 두 번 넘기지 않게) */
+  key: string;
+  summary: string;
+  /** PM에게 보낼 목표 글 */
+  goal: string;
+}
+
+function stripHandoff(text: string): string {
+  return text
+    .split("\n")
+    .filter((l) => !l.replace(/[`*]/g, "").trim().startsWith(HANDOFF_MARK))
+    .join("\n")
+    .trimEnd();
+}
+
+/** 마지막 응답이 팀에게 넘기자는 제안이면 그 내용을 돌려준다 (그 뒤에 사용자가 말했으면 없음) */
+function handoffOf(events: StoredEvent[]): Handoff | null {
+  let lastUser: string | null = null;
+  for (let i = events.length - 1; i >= 0; i--) {
+    const e = events[i];
+    if (e.kind === "user_message") return null;
+    if (e.kind !== "text") continue;
+    const line = e.text.split("\n").map((l) => l.replace(/[`*]/g, "").trim()).find((l) => l.startsWith(HANDOFF_MARK));
+    if (!line) return null;
+    for (let j = i - 1; j >= 0; j--) {
+      const u = events[j];
+      if (u.kind === "user_message") {
+        lastUser = u.text;
+        break;
+      }
+    }
+    const summary = line.slice(HANDOFF_MARK.length).trim() || "대화에서 정리한 일";
+    const plan = stripHandoff(e.text);
+    const goal = [summary, lastUser ? `\n## 사장의 요청\n${lastUser}` : "", plan ? `\n## 대화에서 정리한 내용\n${plan}` : ""].join("\n").trim();
+    return { key: `${e.runId}-${e.seq}`, summary, goal };
+  }
+  return null;
+}
+
+function HandoffCard({
+  chatId,
+  handoff,
+  onDone,
+  onStay,
+  onError,
+}: {
+  chatId: number;
+  handoff: Handoff;
+  onDone?: (goalId: number) => void;
+  onStay: () => void;
+  onError: (m: string) => void;
+}) {
+  const storeKey = `mefice.handoff.${chatId}.${handoff.key}`;
+  const [goalId, setGoalId] = useState<number | null>(() => {
+    try {
+      const v = localStorage.getItem(storeKey);
+      return v ? Number(v) : null;
+    } catch {
+      return null;
+    }
+  });
+  const [busy, setBusy] = useState(false);
+
+  async function send() {
+    setBusy(true);
+    try {
+      const id = await api.pmSend(null, handoff.goal);
+      try {
+        localStorage.setItem(storeKey, String(id));
+      } catch {
+        /* 표시 편의 기능이라 저장 실패는 무시 */
+      }
+      setGoalId(id);
+      onDone?.(id);
+    } catch (e) {
+      onError(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (goalId != null) {
+    return (
+      <div className="req-card handoff-card">
+        <div className="row">
+          <span className="badge info">팀에게 넘김</span>
+          <span className="grow">{handoff.summary}</span>
+          {onDone && (
+            <button onClick={() => onDone(goalId)}>
+              진행 보기 →
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className="req-card handoff-card">
+      <div className="req-title">이 일은 팀에게 맡기는 게 좋겠어요</div>
+      <div>{handoff.summary}</div>
+      <div className="small muted">PM이 일을 나눠 알맞은 팀원에게 맡기고, 끝나면 결과를 모아 알려 드려요.</div>
+      <div className="row wrap">
+        <button className="primary" disabled={busy} onClick={send}>
+          팀에게 넘기기
+        </button>
+        <button disabled={busy} onClick={onStay}>
+          그냥 여기서 해 줘
+        </button>
+      </div>
     </div>
   );
 }

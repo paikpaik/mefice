@@ -30,9 +30,9 @@ export function Welcome({ onOpened }: Props) {
       <h1>
         Mefice <span className="muted">미피스</span>
       </h1>
-      <p className="muted">나만의 AI 개발팀 사무실. 먼저 작업할 프로젝트 폴더를 선택하세요.</p>
+      <p className="muted">일을 맡기면 팀이 해 오는 나만의 사무실. 먼저 일할 폴더를 골라 주세요.</p>
       <button className="primary" onClick={pickFolder} disabled={busy}>
-        {busy ? "여는 중…" : "프로젝트 폴더 열기"}
+        {busy ? "여는 중…" : "폴더 고르기"}
       </button>
       <p className="hint">폴더 내용은 읽기만 하며, 기존 변경 사항을 수정하거나 초기화하지 않습니다.</p>
       {error && <p className="error">{error}</p>}

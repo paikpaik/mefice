@@ -470,10 +470,15 @@ function Floor({ agents }: { agents: OfficeAgent[] }) {
 function CountBubble({ count }: { count: number }) {
   const label = count > 9 ? "9+" : String(count);
   return (
-    <g className="bubble bubble-question" transform="translate(12,-58)">
-      <rect x="-10" y="-11" width="20" height="16" rx="5" fill="#f5b041" />
-      <path d="M-3,5 L-6,10 L2,5 Z" fill="#f5b041" />
-      <text x="0" y="1" textAnchor="middle" fontSize="10" fontWeight="700" fill="#fff">
+    <g className="bubble bubble-question" transform="translate(13,-60)">
+      <path
+        d="M-9.5,-11 H9.5 Q12,-11 12,-8.5 V2.5 Q12,5 9.5,5 H1.5 L-5,10.5 L-3.5,5 H-9.5 Q-12,5 -12,2.5 V-8.5 Q-12,-11 -9.5,-11 Z"
+        fill="#ff5a4e"
+        stroke="#1d1b22"
+        strokeWidth="1.4"
+        strokeLinejoin="round"
+      />
+      <text x="0" y="1.4" textAnchor="middle" fontSize="10.5" fontWeight="900" fill="#fff">
         {label}
       </text>
     </g>

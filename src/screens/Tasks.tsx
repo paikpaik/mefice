@@ -203,8 +203,8 @@ function NewTask({
           className="row small"
           title={
             canIsolate
-              ? "사용자 작업 트리와 분리된 git worktree에서 실행하고, 결과는 확인 후 병합합니다. 커밋하지 않은 내 변경은 포함되지 않습니다."
-              : "커밋이 있는 Git 저장소에서만 쓸 수 있습니다."
+              ? "내 폴더를 바로 고치지 않고 따로 작업해요. 결과를 확인한 뒤 적용할지 정합니다."
+              : "이 폴더에서는 쓸 수 없어요. (개발자 모드: 커밋이 있는 Git 저장소에서만 가능)"
           }
         >
           <input
@@ -213,7 +213,7 @@ function NewTask({
             disabled={!canIsolate}
             onChange={(e) => setIsolated(e.target.checked)}
           />
-          격리 작업 공간에서 실행
+          따로 작업하고 확인 후 적용
         </label>
         {error && <span className="error">{error}</span>}
       </div>
@@ -295,7 +295,7 @@ function TaskDetailPanel({ taskId }: { taskId: number }) {
             {run && <StatusBadge status={run.status} />}
             <IntegrationBadge task={detail} />
             {run?.config.model && <span className="mono">{run.config.model}</span>}
-            {detail.isolation === "worktree" && <span title={run?.cwd}>격리 작업 공간</span>}
+            {detail.isolation === "worktree" && <span title={run?.cwd}>따로 작업</span>}
           </div>
         </div>
         {detail.runs.length > 1 && (

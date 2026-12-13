@@ -7,7 +7,7 @@ interface Props {
   onSkip: () => void;
 }
 
-/** 처음 실행 안내 (A단계 8번): AI 실행 도구 설치 → 내 Claude 계정으로 로그인 */
+/** 처음 실행 안내 (A단계 8번): 실행 도구 설치 → 내 Claude 계정으로 로그인 */
 export function Setup({ status, onStatus, onSkip }: Props) {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -65,7 +65,7 @@ export function Setup({ status, onStatus, onSkip }: Props) {
 
       <ol className="setup-steps">
         <li className={step === 1 ? "current" : "done"}>
-          <strong>1. AI 실행 도구 설치</strong>
+          <strong>1. 실행 도구 설치</strong>
           {status.installed ? (
             <span className="badge ok">설치됨 {status.version ?? ""}</span>
           ) : (

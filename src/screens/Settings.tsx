@@ -1,5 +1,8 @@
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
+import { DevModeContext } from "../plain";
 import { open } from "@tauri-apps/plugin-dialog";
+import { UsageScreen } from "./UsageScreen";
+import { ACCENTS, MODES, loadTheme, saveTheme, type Theme } from "../theme";
 import {
   api,
   errorMessage,
@@ -20,9 +23,56 @@ export function Settings({ project, settings, onProjectChange, onSettingsChange 
   return (
     <div className="settings">
       <ProjectSection project={project} onChange={onProjectChange} />
+      <ThemeSection />
       <ExecutionSection settings={settings} onChange={onSettingsChange} />
       <EnvironmentSection />
+      <UsageScreen />
     </div>
+  );
+}
+
+/** 화면 테마: 이 기기에만 저장된다 */
+function ThemeSection() {
+  const [theme, setTheme] = useState<Theme>(loadTheme);
+  const change = (t: Theme) => {
+    setTheme(t);
+    saveTheme(t);
+  };
+  return (
+    <section className="card">
+      <header className="card-header">
+        <h2>화면</h2>
+      </header>
+      <dl className="kv">
+        <dt>밝기</dt>
+        <dd>
+          <div className="segments">
+            {MODES.map((m) => (
+              <button
+                key={m.id}
+                className={`segment ${theme.mode === m.id ? "active" : ""}`}
+                onClick={() => change({ ...theme, mode: m.id })}
+              >
+                {m.label}
+              </button>
+            ))}
+          </div>
+        </dd>
+        <dt>포인트 색</dt>
+        <dd>
+          {ACCENTS.map((a) => (
+            <button
+              key={a.id}
+              className={`accent-opt ${theme.accent === a.id ? "active" : ""}`}
+              onClick={() => change({ ...theme, accent: a.id })}
+            >
+              <span className="accent-dot" style={{ background: a.color }} />
+              {a.label}
+            </button>
+          ))}
+        </dd>
+      </dl>
+    </section>
   );
 }
 
@@ -65,6 +115,8 @@ function ProjectSection({ project, onChange }: { project: ProjectView; onChange:
   }
 
   const { git } = project;
+  const dev = useContext(DevModeContext);
+  const canIsolate = git.isRepo && git.head != null;
   return (
     <section className="card">
       <header className="card-header">
@@ -80,8 +132,22 @@ function ProjectSection({ project, onChange }: { project: ProjectView; onChange:
         <dd>{project.name}</dd>
         <dt>경로</dt>
         <dd className="mono">{project.path}</dd>
-        <dt>Git</dt>
-        <dd>
+        {!dev && (
+          <>
+            <dt>작업 방식</dt>
+            <dd>
+              {!project.exists ? (
+                <span className="badge danger">폴더 없음</span>
+              ) : canIsolate ? (
+                "팀원은 따로 작업하고, 사장이 확인한 뒤 내 폴더에 적용해요"
+              ) : (
+                "팀원이 내 폴더를 바로 고쳐요. 바뀐 파일은 대화에서 되돌릴 수 있어요"
+              )}
+            </dd>
+          </>
+        )}
+        {dev && <dt>Git</dt>}
+        {dev && <dd>
           {!project.exists ? (
             <span className="badge danger">폴더 없음</span>
           ) : git.isRepo ? (
@@ -97,16 +163,16 @@ function ProjectSection({ project, onChange }: { project: ProjectView; onChange:
           ) : (
             <span className="badge warn">Git 저장소 아님 — worktree 격리 실행 불가</span>
           )}
-        </dd>
+        </dd>}
       </dl>
 
       <label className="field">
-        <span>프로젝트 기본 지침</span>
-        <small className="muted">모든 에이전트 작업에 함께 전달됩니다. 짧고 구체적으로 적을수록 토큰이 절약됩니다.</small>
+        <span>이 폴더의 기본 지침</span>
+        <small className="muted">모든 팀원에게 함께 전달돼요. 짧고 구체적으로 적을수록 비용이 줄어요.</small>
         <textarea
           rows={6}
           value={instructions}
-          placeholder="예: 패키지 매니저는 pnpm, 테스트는 pnpm test, 커밋 메시지는 한국어"
+          placeholder="예: 보고서는 표로 정리하고, 말투는 존댓말로"
           onChange={(e) => {
             setInstructions(e.target.value);
             setStatus(null);

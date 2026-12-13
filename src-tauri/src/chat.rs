@@ -48,9 +48,41 @@ pub fn options_of(t: &Task) -> ChatOptions {
         .unwrap_or_default()
 }
 
+/// 큰 일을 팀에게 넘기자고 제안할 때 쓰는 표시 (화면이 이 줄을 찾아 "팀에게 넘기기" 카드를 띄운다)
+pub const HANDOFF_MARK: &str = "[팀에게]";
+
+/// 팀원이 있을 때만 대화 비서에게 주는 안내. 없으면 터미널과 같은 프롬프트를 유지한다.
+fn handoff_guide(conn: &Connection) -> AppResult<Option<String>> {
+    let workers = agent::list_workers(conn)?;
+    if workers.is_empty() {
+        return Ok(None);
+    }
+    let team = workers
+        .iter()
+        .map(|w| match w.profile.team.as_deref() {
+            Some(t) => format!("{} ({t}팀 · {})", w.name, w.role),
+            None => format!("{} ({})", w.name, w.role),
+        })
+        .collect::<Vec<_>>()
+        .join(", ");
+    Ok(Some(format!(
+        "사용자에게는 일을 맡길 수 있는 팀원이 있습니다: {team}.\n\
+요청이 여러 분야에 걸치거나 여러 단계로 오래 걸리는 큰 일이면 직접 진행하지 마세요. \
+무엇을 하면 되는지 2~3문장으로 정리하고, 마지막 줄에 `{HANDOFF_MARK} 맡길 일 한 줄 요약`을 적으세요. \
+질문 답변, 짧은 수정처럼 작은 일은 표시 없이 직접 처리합니다."
+    )))
+}
+
 fn config(project: &Project, opts: &ChatOptions, conn: &Connection) -> AppResult<(i64, RunConfig)> {
     let a = agent::ensure_assistant(conn)?;
     let mut c = pm::run_config(project, &a);
+    if let Some(g) = handoff_guide(conn)? {
+        c.system_append = if c.system_append.trim().is_empty() {
+            g
+        } else {
+            format!("{}\n\n{g}", c.system_append)
+        };
+    }
     c.full_settings = !opts.economy;
     c.keep_alive = true;
     c.stream_partial = true;
@@ -347,6 +379,44 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let p = crate::project::upsert(conn, dir.path()).unwrap();
         (p, dir)
+    }
+
+    #[test]
+    fn 팀원이_있으면_팀에게_넘기기_안내를_붙인다() {
+        let db = Db::open_in_memory().unwrap();
+        let conn = db.conn().unwrap();
+        let (p, _d) = project(&conn);
+        let opts = ChatOptions::default();
+        assert!(
+            config(&p, &opts, &conn)
+                .unwrap()
+                .1
+                .system_append
+                .trim()
+                .is_empty()
+        );
+        let profile = crate::agent::AgentProfile {
+            team: Some("법률".into()),
+            ..Default::default()
+        };
+        agent::create(
+            &conn,
+            &agent::AgentInput {
+                name: "지은".into(),
+                role: "계약 검토".into(),
+                instructions: String::new(),
+                model: None,
+                effort: None,
+                permission_mode: crate::agent::PermissionMode::Default,
+                tools: vec!["Read".into()],
+                color: None,
+                profile,
+            },
+        )
+        .unwrap();
+        let c = config(&p, &opts, &conn).unwrap().1;
+        assert!(c.system_append.contains(HANDOFF_MARK));
+        assert!(c.system_append.contains("지은 (법률팀 · 계약 검토)"));
     }
 
     #[test]

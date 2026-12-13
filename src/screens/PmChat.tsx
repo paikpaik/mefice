@@ -29,14 +29,15 @@ const MODE_LABEL: Record<PmMode, string> = {
 };
 
 interface Props {
+  initialGoalId?: number | null;
   onOpenTask: (taskId: number) => void;
   onGoTeam: () => void;
 }
 
 /** PM 채팅 (스펙 3장 흐름, 4.2). 목표 하나 = 스레드 하나 = PM 세션 하나. */
-export function PmChat({ onOpenTask, onGoTeam }: Props) {
+export function PmChat({ initialGoalId = null, onOpenTask, onGoTeam }: Props) {
   const [goals, setGoals] = useState<GoalSummary[]>([]);
-  const [selected, setSelected] = useState<number | null>(null);
+  const [selected, setSelected] = useState<number | null>(initialGoalId);
   const [error, setError] = useState<string | null>(null);
 
   const loadGoals = () => api.listGoals().then(setGoals).catch((e) => setError(errorMessage(e)));
@@ -55,7 +56,7 @@ export function PmChat({ onOpenTask, onGoTeam }: Props) {
     <div className="pm">
       <aside className="goal-list">
         <button className={`goal-new ${selected === null ? "active" : ""}`} onClick={() => setSelected(null)}>
-          + 새 목표
+          + 팀에게 새 일 맡기기
         </button>
         {goals.map((g) => (
           <div
@@ -94,16 +95,16 @@ function NewGoal({ onStarted, onGoTeam }: { onStarted: (id: number) => void; onG
   return (
     <div className="new-goal">
       <div className="new-goal-intro">
-        <h2>PM에게 목표 맡기기</h2>
+        <h2 className="display">팀에게 맡기기</h2>
         <p className="muted">
-          PM이 직접 처리할지, 팀원에게 위임할지 판단합니다. 작은 일은 PM이 바로 처리해 관리 비용을 줄입니다.
+          PM이 일을 나눠 알맞은 팀원에게 맡기고, 끝나면 결과를 모아 알려 드려요. 작은 일이면 PM이 바로 처리해요.
         </p>
         <p className="hint">
-          팀원 구성은 <button className="link" onClick={onGoTeam}>팀</button> 탭에서 관리합니다. 맞는 팀원이 없으면 PM이 고용을
-          제안합니다.
+          팀원은 <button className="link" onClick={onGoTeam}>팀</button>에서 관리해요. 맞는 팀원이 없으면 PM이 고용을
+          제안해요.
         </p>
       </div>
-      <Composer goalId={null} onSent={onStarted} placeholder="목표와 완료 조건을 적으세요. (⌘+Enter로 보내기)" />
+      <Composer goalId={null} onSent={onStarted} placeholder="무엇을, 어떻게 되면 끝인지 적어 주세요. (⌘+Enter로 보내기)" />
     </div>
   );
 }

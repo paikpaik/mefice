@@ -2320,6 +2320,73 @@ mod live_tests {
     /// A단계 5번: 작업 보고의 "기억할 점"이 업무 기억에 쌓이고, 다음 작업에 전달된다 (모델 추가 호출 없음)
     #[test]
     #[ignore]
+    fn live_큰_일은_팀에게_넘기자고_제안() {
+        use crate::chat::{self, ChatOptions, HANDOFF_MARK};
+
+        let (env, _agent) = setup(PermissionMode::Default);
+        let conn_of = || env.handle.state::<Db>().inner().conn().unwrap();
+        let proj = || {
+            let c = conn_of();
+            let pid = settings::current_project_id(&c).unwrap().unwrap();
+            project::get(&c, pid).unwrap().unwrap()
+        };
+        let texts = |run_id: i64| {
+            task::list_events(&conn_of(), run_id)
+                .unwrap()
+                .into_iter()
+                .filter_map(|e| match e.event {
+                    RunEvent::Text { text } => Some(text),
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+                .join("\n")
+        };
+
+        tauri::async_runtime::block_on(async {
+            let opts = ChatOptions {
+                model: Some("haiku".into()),
+                ..Default::default()
+            };
+            let idle = |r: &task::Run| r.status == RunStatus::WaitingForInput;
+            // 작은 일: 표시 없이 바로 답한다
+            let p = proj();
+            let small = chat::start(&conn_of(), &p, "숫자 하나만 답해: 7+8", &opts, &[])
+                .unwrap()
+                .1
+                .id;
+            env.exec.pump();
+            wait_until(&env, small, 120, idle).await;
+            let t = texts(small);
+            assert!(
+                t.contains("15") && !t.contains(HANDOFF_MARK),
+                "작은 일: {t}"
+            );
+
+            // 큰 일: 여러 분야·여러 단계 → [팀에게] 제안
+            let big = chat::start(
+                &conn_of(),
+                &p,
+                "다음 달 출시할 모바일 앱의 이용약관과 개인정보처리방침 초안을 각각 쓰고, 백엔드 회원 탈퇴 API도 새로 만들고, 랜딩 페이지 문구까지 정리해 줘.",
+                &opts,
+                &[],
+            )
+            .unwrap()
+            .1
+            .id;
+            env.exec.pump();
+            wait_until(&env, big, 180, idle).await;
+            let t = texts(big);
+            println!("[큰 일 응답]\n{t}");
+            assert!(
+                t.contains(HANDOFF_MARK),
+                "큰 일은 팀에게 넘기자고 해야 함: {t}"
+            );
+            env.exec.kill_remaining();
+        });
+    }
+
+    #[test]
+    #[ignore]
     fn live_팀원_기억() {
         let (env, agent_id) = setup(PermissionMode::AcceptEdits);
         let conn_of = || env.handle.state::<Db>().inner().conn().unwrap();
