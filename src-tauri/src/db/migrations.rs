@@ -218,6 +218,33 @@ const MIGRATIONS: &[&str] = &[
     );
     CREATE INDEX idx_memory_notes_unseen ON memory_notes(seen_at);
     "#,
+    // v12: 이슈 보드 (S7). draft → backlog → in_progress → in_review → done | canceled
+    r#"
+    CREATE TABLE issues (
+        id             INTEGER PRIMARY KEY,
+        project_id     INTEGER NOT NULL REFERENCES projects(id),
+        number         INTEGER,          -- 등록할 때 매긴다 (초안은 없음)
+        title          TEXT    NOT NULL,
+        body           TEXT    NOT NULL DEFAULT '',
+        approach       TEXT    NOT NULL DEFAULT '',
+        done_criteria  TEXT    NOT NULL DEFAULT '',
+        paths          TEXT    NOT NULL DEFAULT '[]',
+        size           TEXT    NOT NULL DEFAULT 'medium',
+        estimate_min   INTEGER,
+        estimate_max   INTEGER,
+        agent_id       INTEGER REFERENCES agents(id),
+        assign_reason  TEXT    NOT NULL DEFAULT '',
+        status         TEXT    NOT NULL DEFAULT 'draft',
+        draft_task_id  INTEGER REFERENCES tasks(id),
+        task_id        INTEGER REFERENCES tasks(id),
+        created_at     INTEGER NOT NULL,
+        updated_at     INTEGER NOT NULL,
+        started_at     INTEGER,
+        done_at        INTEGER,
+        UNIQUE (project_id, number)
+    );
+    CREATE INDEX idx_issues_project ON issues(project_id, status);
+    "#,
 ];
 
 pub fn migrate(conn: &mut Connection) -> AppResult<()> {

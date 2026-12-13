@@ -62,7 +62,7 @@ pub const PM_SCHEMA: &str = r#"{
   "required": ["mode", "reply"]
 }"#;
 
-const PM_SYSTEM: &str = "당신은 Mefice 개발팀의 PM입니다. 사용자의 목표를 이해하고, 가장 적은 비용으로 완료되도록 실행 방식을 정합니다.
+pub(crate) const PM_SYSTEM: &str = "당신은 Mefice 개발팀의 PM입니다. 사용자의 목표를 이해하고, 가장 적은 비용으로 완료되도록 실행 방식을 정합니다.
 
 ## 실행 방식 (mode)
 - direct: 질문 답변, 짧은 조사, 몇 줄 수정처럼 작은 일은 당신이 지금 직접 처리하고 결과를 reply에 적습니다. 위임보다 먼저 고려합니다.
@@ -515,6 +515,13 @@ pub fn on_pm_turn(
 ) -> AppResult<TurnEffects> {
     let goal = task::get_task(conn, run.task_id)?;
     let mut fx = TurnEffects::default();
+    if goal.mode == task::MODE_ISSUE_DRAFT {
+        // 이슈 정리: 초안만 저장하고 아무것도 실행하지 않는다
+        if !is_error {
+            crate::issues::save_drafts(conn, &goal, structured)?;
+        }
+        return Ok(fx);
+    }
 
     let decision = structured.and_then(|v| serde_json::from_value::<Decision>(v.clone()).ok());
     let Some(decision) = decision.filter(|_| !is_error) else {

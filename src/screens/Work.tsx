@@ -2,12 +2,14 @@ import { useState } from "react";
 import { ChatScreen } from "../chat/ChatScreen";
 import { PmChat } from "./PmChat";
 import { Tasks } from "./Tasks";
+import { Issues } from "./Issues";
 
 /** 일 화면에서 열 대상. id가 null이면 새로 시작 */
-export type WorkView = { kind: "chat" | "goal" | "task"; id: number | null };
+export type WorkView = { kind: "chat" | "issues" | "goal" | "task"; id: number | null };
 
 const SEGMENTS: { kind: WorkView["kind"]; label: string; hint: string }[] = [
   { kind: "chat", label: "대화", hint: "바로 처리한 일" },
+  { kind: "issues", label: "이슈", hint: "정리해 둔 할 일 (나중에 시작)" },
   { kind: "goal", label: "팀에게 맡긴 일", hint: "PM이 나눠서 맡긴 일" },
   { kind: "task", label: "팀원 작업", hint: "결과 확인·적용" },
 ];
@@ -18,7 +20,7 @@ interface Props {
   onGoTeam: () => void;
 }
 
-/** 일: 맡긴 일 전부. 대화 / 팀에게 맡긴 일 / 팀원 작업(결과 적용) */
+/** 일: 맡긴 일 전부. 대화 / 이슈 / 팀에게 맡긴 일 / 팀원 작업(결과 적용) */
 export function Work({ initial, canIsolate, onGoTeam }: Props) {
   const [view, setView] = useState<WorkView & { nonce: number }>({ ...initial, nonce: 0 });
   const open = (v: WorkView) => setView({ ...v, nonce: Date.now() });
@@ -46,6 +48,9 @@ export function Work({ initial, canIsolate, onGoTeam }: Props) {
             initialChatId={view.id}
             onHandoff={(goalId) => open({ kind: "goal", id: goalId })}
           />
+        )}
+        {view.kind === "issues" && (
+          <Issues key={view.nonce} onOpenTask={(id) => open({ kind: "task", id })} onGoTeam={onGoTeam} />
         )}
         {view.kind === "goal" && (
           <PmChat

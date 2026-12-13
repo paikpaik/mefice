@@ -9,6 +9,7 @@ mod env_check;
 mod error;
 mod executor;
 mod git;
+mod issues;
 mod lifecycle;
 mod memory;
 mod office;
@@ -99,6 +100,14 @@ pub fn run() {
             commands::get_task_diff,
             commands::get_report_tasks,
             commands::get_dashboard,
+            commands::get_issue_board,
+            commands::request_issue_drafts,
+            commands::update_issue,
+            commands::register_issues,
+            commands::delete_issue,
+            commands::start_issues,
+            commands::set_issue_status,
+            commands::set_issue_prefix,
             commands::get_memory_notes,
             commands::mark_memory_notes_seen,
             commands::edit_memory_note,

@@ -104,7 +104,8 @@ pub fn prepare(conn: &Connection, root: &Path, task: &Task) -> AppResult<PathBuf
     let path = root
         .join(format!("project-{}", task.project_id))
         .join(format!("task-{}", task.id));
-    let branch = branch_name(task.id);
+    // 이슈로 시작한 작업은 이슈 번호로 (mefice/TSK-1)
+    let branch = crate::issues::branch_for_task(conn, task.id)?.unwrap_or_else(|| branch_name(task.id));
     // 이전 기록 없이 남은 브랜치가 있으면 정리 (Mefice 소유 브랜치)
     let _ = git::worktree_remove(&repo, &path);
     let _ = git::delete_branch(&repo, &branch);

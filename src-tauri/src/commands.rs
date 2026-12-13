@@ -710,6 +710,83 @@ pub async fn restore_checkpoint(
     executor.restore_checkpoint(checkpoint_id).await
 }
 
+// ---------- 이슈 보드 (S7) ----------
+
+#[tauri::command]
+pub async fn get_issue_board(db: State<'_, Db>) -> AppResult<crate::issues::IssueBoard> {
+    let conn = db.conn()?;
+    let project = current_project(&conn)?;
+    crate::issues::board(&conn, project.id)
+}
+
+/// 사장의 요청을 PM에게 이슈 초안으로 정리해 달라고 맡긴다 (읽기 전용 실행 1회)
+#[tauri::command]
+pub async fn request_issue_drafts(
+    db: State<'_, Db>,
+    executor: State<'_, Arc<Executor>>,
+    text: String,
+) -> AppResult<i64> {
+    let id = {
+        let conn = db.conn()?;
+        let project = current_project(&conn)?;
+        crate::issues::request_drafts(&conn, &project, &text)?.id
+    };
+    executor.pump();
+    Ok(id)
+}
+
+#[tauri::command]
+pub async fn update_issue(
+    db: State<'_, Db>,
+    id: i64,
+    input: crate::issues::IssueInput,
+) -> AppResult<crate::issues::Issue> {
+    crate::issues::update(&*db.conn()?, id, &input)
+}
+
+#[tauri::command]
+pub async fn register_issues(db: State<'_, Db>, ids: Vec<i64>) -> AppResult<Vec<crate::issues::Issue>> {
+    crate::issues::register(&*db.conn()?, &ids)
+}
+
+#[tauri::command]
+pub async fn delete_issue(db: State<'_, Db>, id: i64) -> AppResult<()> {
+    crate::issues::delete(&*db.conn()?, id)
+}
+
+/// 대기 이슈들을 시작한다. 하나가 실패해도 나머지는 시작하고, 실패 사유를 모아 돌려준다
+#[tauri::command]
+pub async fn start_issues(
+    db: State<'_, Db>,
+    executor: State<'_, Arc<Executor>>,
+    ids: Vec<i64>,
+) -> AppResult<Vec<String>> {
+    let errors = {
+        let conn = db.conn()?;
+        let project = current_project(&conn)?;
+        ids.iter()
+            .filter_map(|&id| crate::issues::start(&conn, &project, id).err())
+            .map(|e| e.to_string())
+            .collect::<Vec<_>>()
+    };
+    executor.pump();
+    Ok(errors)
+}
+
+#[tauri::command]
+pub async fn set_issue_status(
+    db: State<'_, Db>,
+    id: i64,
+    status: String,
+) -> AppResult<crate::issues::Issue> {
+    crate::issues::set_status(&*db.conn()?, id, &status)
+}
+
+#[tauri::command]
+pub async fn set_issue_prefix(db: State<'_, Db>, prefix: String) -> AppResult<String> {
+    crate::issues::set_prefix(&*db.conn()?, &prefix)
+}
+
 /// 사장 대시보드 (S4). 기준 시각은 화면이 사용자 시간대로 계산해 넘긴다
 #[tauri::command]
 pub async fn get_dashboard(

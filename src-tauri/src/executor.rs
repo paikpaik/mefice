@@ -1336,6 +1336,73 @@ mod live_tests {
         });
     }
 
+    /// S7: PM이 요청을 이슈 초안으로 정리만 한다 (스키마 응답, 담당자 배정, 파일 변경 없음)
+    #[test]
+    #[ignore]
+    fn live_이슈_정리() {
+        let (env, worker_id) = setup(PermissionMode::AcceptEdits);
+        tauri::async_runtime::block_on(async {
+            let run_id = {
+                let conn = env.handle.state::<Db>().inner().conn().unwrap();
+                let pm = agent::ensure_pm(&conn).unwrap();
+                conn.execute("UPDATE agents SET model = 'haiku' WHERE id = ?1", [pm.id])
+                    .unwrap();
+                let pid = settings::current_project_id(&conn).unwrap().unwrap();
+                let p = project::get(&conn, pid).unwrap().unwrap();
+                let t = crate::issues::request_drafts(
+                    &conn,
+                    &p,
+                    "README.md에 설치 방법 섹션을 추가하고, CONTRIBUTING.md 파일도 새로 만들어야 해. 정리만 해 줘.",
+                )
+                .unwrap();
+                task::latest_run(&conn, t.id).unwrap().unwrap().id
+            };
+            env.exec.pump();
+            let deadline = Instant::now() + Duration::from_secs(240);
+            let mut asked = Vec::new();
+            let r = loop {
+                let r = run(&env, run_id);
+                if r.status.is_terminal() {
+                    break r;
+                }
+                let pending = task::pending_approvals(
+                    &env.handle.state::<Db>().inner().conn().unwrap(),
+                    run_id,
+                )
+                .unwrap();
+                for ap in pending {
+                    asked.push(format!("{} {}", ap.tool_name, ap.tool_input));
+                    env.exec.respond_approval(ap.id, true).unwrap();
+                }
+                assert!(Instant::now() < deadline, "시간 초과: {:?}", r.status);
+                tokio::time::sleep(Duration::from_millis(300)).await;
+            };
+            println!("승인 요청: {asked:#?}");
+            assert_eq!(r.status, RunStatus::Succeeded, "{:?}", r.error);
+
+            let conn = env.handle.state::<Db>().inner().conn().unwrap();
+            let pid = settings::current_project_id(&conn).unwrap().unwrap();
+            let b = crate::issues::board(&conn, pid).unwrap();
+            println!("PM: {:?}", b.last_draft.as_ref().and_then(|d| d.reply.clone()));
+            for i in &b.issues {
+                println!(
+                    "- {} [{} {:?}~{:?}분] 담당 {:?} · {}",
+                    i.title, i.size, i.estimate_min, i.estimate_max, i.agent_name, i.assign_reason
+                );
+            }
+            assert!(!b.issues.is_empty(), "초안이 하나 이상");
+            assert!(b.issues.iter().all(|i| i.status == "draft" && i.estimate_max.is_some()));
+            // 맞는 팀원이 있으면 배정, 없으면 미배정 + 필요한 역할을 이유로 남긴다
+            assert!(b.issues.iter().all(|i| {
+                i.agent_id.is_none_or(|a| a == worker_id) && !i.assign_reason.trim().is_empty()
+            }));
+            assert!(
+                std::fs::read_dir(env.proj.path()).unwrap().next().is_none(),
+                "정리만 하고 파일은 만들지 않는다"
+            );
+        });
+    }
+
     /// 4단계 완료 기준: 목표·범위·완료 조건을 전달하고 결과를 취합한다.
     #[test]
     #[ignore]

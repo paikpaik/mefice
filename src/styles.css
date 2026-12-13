@@ -724,6 +724,68 @@ button.ghost:hover:not(:disabled) { color: var(--danger); border-color: transpar
 .team-roster { display: flex; flex-direction: column; gap: 16px; max-width: 880px; }
 .company-rules textarea { margin-bottom: 10px; }
 
+/* 이슈 보드 (S7) */
+.issues { display: flex; flex-direction: column; gap: 14px; height: 100%; overflow: auto; padding: 2px 6px 8px 2px; }
+.issues-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.issues-head h2 { font-size: 24px; }
+.issues-head p { margin: 2px 0 0; }
+.issue-ask { background: var(--surface); border: 2px solid var(--edge); border-radius: var(--radius); box-shadow: var(--pop); padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+.issue-ask textarea { border-radius: 12px; font-size: 15px; }
+.issue-drafting { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-radius: var(--radius); background: var(--brand-soft); font-weight: 700; }
+.issue-drafts { display: flex; flex-direction: column; gap: 10px; }
+.issue-reply { margin: -2px 0 0; font-weight: 600; }
+.push { margin-left: auto; }
+.issue-draft { background: var(--surface); border: 1.5px dashed var(--line-strong); border-radius: var(--radius); padding: 12px 14px; }
+.issue-editor { display: flex; flex-direction: column; gap: 8px; }
+.issue-editor p { margin: 0; }
+.issue-draft.compact { display: flex; gap: 14px; align-items: flex-start; }
+.issue-draft-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+.issue-draft-body { margin: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.issue-draft-actions { flex-shrink: 0; }
+.issue-title-input { font-size: 16px; font-weight: 800; }
+.issue-fields { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0 12px; }
+.issue-fields .field, .issue-assign .field { margin-bottom: 4px; }
+.issue-assign { display: flex; flex-wrap: wrap; gap: 0 14px; align-items: flex-end; }
+.issue-assign input.num { width: 72px; }
+
+.kanban { display: grid; grid-template-columns: repeat(4, minmax(200px, 1fr)); gap: 12px; align-items: start; min-height: 0; }
+.kanban-col { background: var(--sunken); border-radius: var(--radius); padding: 10px; display: flex; flex-direction: column; gap: 8px; min-height: 160px; }
+.kanban-title { margin: 0 0 2px; font-size: 14px; font-weight: 900; display: flex; align-items: center; gap: 6px; }
+.kanban-title .count { margin-left: auto; background: var(--surface); }
+.col-in_review .kanban-title .count { background: var(--brand); color: var(--brand-ink); }
+.kanban-empty { margin: 4px 2px; }
+.kanban-start { align-self: stretch; }
+.issue-card { position: relative; background: var(--surface); border: 1.5px solid var(--line); border-radius: 12px; }
+.issue-card:hover { border-color: var(--edge); }
+.issue-card.picked { border: 2px solid var(--edge); box-shadow: var(--pop-sm); }
+.issue-card.canceled { opacity: 0.6; }
+.issue-card-main {
+  width: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: 5px; text-align: left;
+  border: none; background: none; padding: 10px 34px 10px 12px; font-weight: 500; border-radius: 12px;
+}
+.issue-card-main:hover:not(:disabled) { background: none; }
+.issue-key { font-size: 11px; font-weight: 700; color: var(--muted); }
+.issue-title { font-size: 14px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.35; }
+.issue-meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.issue-face { border-radius: 7px; border: 1.5px solid var(--edge); flex-shrink: 0; }
+.issue-noone { font-size: 11px; font-weight: 700; color: var(--muted); border: 1.5px dashed var(--line-strong); border-radius: 7px; padding: 0 6px; }
+.issue-working { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; color: var(--ok); }
+.issue-pick { position: absolute; top: 9px; right: 9px; cursor: pointer; }
+.size-chip { font-size: 11px; font-weight: 800; padding: 0 7px; border-radius: 999px; line-height: 18px; background: var(--sunken); color: var(--muted); }
+.size-chip.size-small { background: color-mix(in srgb, var(--ok) 15%, transparent); color: var(--ok); }
+.size-chip.size-large { background: color-mix(in srgb, var(--warn) 18%, transparent); color: var(--warn); }
+.issue-modal { width: min(680px, calc(100vw - 32px)); max-height: 86vh; overflow: auto; }
+.issue-modal-head { display: flex; align-items: center; gap: 8px; }
+.issue-modal h2 { font-size: 21px; }
+.issue-who { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 12px; background: var(--sunken); border-radius: var(--radius-sm); }
+.issue-body { margin: 0; display: flex; flex-direction: column; gap: 4px; }
+.issue-body dt { font-size: 12px; font-weight: 800; color: var(--muted); margin-top: 6px; }
+.issue-body dd { margin: 0; white-space: pre-wrap; line-height: 1.6; }
+.issue-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; border-top: 1.5px solid var(--line); padding-top: 12px; }
+.badge.status-in_progress { background: color-mix(in srgb, var(--info) 15%, transparent); color: var(--info); }
+.badge.status-in_review { background: var(--brand); color: var(--brand-ink); }
+.badge.status-done { background: color-mix(in srgb, var(--ok) 15%, transparent); color: var(--ok); }
+
 /* 결과 보고서 (S1) */
 .report {
   align-self: stretch; max-width: 760px; position: relative; margin: 12px 6px 6px 0; flex-shrink: 0;
@@ -796,6 +858,8 @@ button.ghost:hover:not(:disabled) { color: var(--danger); border-color: transpar
 @media (max-width: 860px) {
   .home-grid { grid-template-columns: 1fr; }
   .stats { grid-template-columns: 1fr 1fr; }
+  .kanban { grid-template-columns: 1fr 1fr; }
+  .issue-fields { grid-template-columns: 1fr; }
   .chat, .pm, .tasks-body { grid-template-columns: 1fr; }
   .chat-list, .goal-list, .task-list { max-height: 180px; }
   .topbar { gap: 12px; padding: 0 12px; }

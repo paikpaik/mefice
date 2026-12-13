@@ -202,6 +202,38 @@ pub fn create_task(
     )
 }
 
+/// 이슈 정리 (S7): PM이 사장의 요청을 이슈 초안으로 정리만 하는 작업
+pub const MODE_ISSUE_DRAFT: &str = "issue_draft";
+
+pub fn create_issue_draft(
+    conn: &Connection,
+    project_id: i64,
+    pm_id: i64,
+    text: &str,
+) -> AppResult<Task> {
+    insert_task(
+        conn,
+        project_id,
+        pm_id,
+        None,
+        MODE_ISSUE_DRAFT,
+        &format!("이슈 정리: {}", title_from_prompt(text)),
+        text,
+        None,
+    )
+}
+
+/// 이슈로 시작하는 작업 (제목은 "TSK-1 제목")
+pub fn create_issue_task(
+    conn: &Connection,
+    project_id: i64,
+    agent_id: i64,
+    title: &str,
+    prompt: &str,
+) -> AppResult<Task> {
+    insert_task(conn, project_id, agent_id, None, "direct", title, prompt, None)
+}
+
 pub const MODE_PM: &str = "pm";
 pub const MODE_DELEGATED: &str = "delegated";
 

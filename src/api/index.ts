@@ -337,6 +337,59 @@ export interface PmDecision {
   reportTaskIds?: number[];
 }
 
+/** 이슈 보드 (S7) */
+export type IssueStatus = "draft" | "backlog" | "in_progress" | "in_review" | "done" | "canceled";
+export type IssueSize = "small" | "medium" | "large";
+
+export interface Issue {
+  id: number;
+  projectId: number;
+  number: number | null;
+  /** "TSK-1" (초안이면 null) */
+  key: string | null;
+  title: string;
+  body: string;
+  approach: string;
+  doneCriteria: string;
+  paths: string[];
+  size: IssueSize;
+  estimateMin: number | null;
+  estimateMax: number | null;
+  agentId: number | null;
+  agentName: string | null;
+  agentColor: string | null;
+  agentAvatar: string | null;
+  assignReason: string;
+  status: IssueStatus;
+  draftTaskId: number | null;
+  taskId: number | null;
+  createdAt: number;
+  updatedAt: number;
+  startedAt: number | null;
+  doneAt: number | null;
+  branch: string | null;
+  runStatus: RunStatus | null;
+  actualMs: number | null;
+}
+
+export type IssueInput = Pick<
+  Issue,
+  "title" | "body" | "approach" | "doneCriteria" | "paths" | "size" | "estimateMin" | "estimateMax" | "agentId" | "assignReason"
+>;
+
+export interface IssueBoard {
+  prefix: string;
+  issues: Issue[];
+  lastDraft: {
+    taskId: number;
+    text: string;
+    status: RunStatus | null;
+    error: string | null;
+    produced: number;
+    reply: string | null;
+  } | null;
+}
+
 /** 사장 대시보드 (S4) */
 export interface MemberWeek {
   agentId: number;
@@ -678,6 +731,15 @@ export const api = {
   pmSend: (goalId: number | null, text: string) => invoke<number>("pm_send", { goalId, text }),
 
   getTaskDiff: (taskId: number) => invoke<TaskDiff>("get_task_diff", { taskId }),
+  getIssueBoard: () => invoke<IssueBoard>("get_issue_board"),
+  requestIssueDrafts: (text: string) => invoke<number>("request_issue_drafts", { text }),
+  updateIssue: (id: number, input: IssueInput) => invoke<Issue>("update_issue", { id, input }),
+  registerIssues: (ids: number[]) => invoke<Issue[]>("register_issues", { ids }),
+  deleteIssue: (id: number) => invoke<void>("delete_issue", { id }),
+  /** 실패한 이슈의 사유 목록을 돌려준다 (나머지는 시작됨) */
+  startIssues: (ids: number[]) => invoke<string[]>("start_issues", { ids }),
+  setIssueStatus: (id: number, status: IssueStatus) => invoke<Issue>("set_issue_status", { id, status }),
+  setIssuePrefix: (prefix: string) => invoke<string>("set_issue_prefix", { prefix }),
   getDashboard: (todayMs: number, weekMs: number) => invoke<Dashboard>("get_dashboard", { todayMs, weekMs }),
   getMemoryNotes: () => invoke<MemoryNote[]>("get_memory_notes"),
   markMemoryNotesSeen: (ids: number[]) => invoke<void>("mark_memory_notes_seen", { ids }),
