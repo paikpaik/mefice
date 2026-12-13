@@ -240,6 +240,23 @@ function ExecutionSection({ settings, onChange }: { settings: AppSettings; onCha
         />
         <span>창을 닫아도 트레이에 남아 작업 계속</span>
       </label>
+      <div className="field inline">
+        <label className="row">
+          <input type="checkbox" checked={settings.notify ?? true} onChange={(e) => update({ notify: e.target.checked })} />
+          <span>시스템 알림 (창을 보고 있지 않을 때 확인 요청·결과 보고서·작업 끝을 알려 줘요)</span>
+        </label>
+        <button
+          className="small-btn"
+          onClick={() =>
+            api
+              .sendTestNotification()
+              .then(() => setError(null))
+              .catch((e) => setError(`${errorMessage(e)} — 시스템 설정 > 알림에서 Mefice를 허용해 주세요`))
+          }
+        >
+          알림 시험해 보기
+        </button>
+      </div>
       <label className="field inline">
         <input type="checkbox" checked={settings.devMode} onChange={(e) => update({ devMode: e.target.checked })} />
         <span>개발자 모드 (승인 요청의 원래 명령, 팀원의 세부 권한 설정을 보여줍니다)</span>

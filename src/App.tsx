@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
-import { api, errorMessage, EVENTS, type AppSettings, type ProjectView, type SetupStatus } from "./api";
+import { api, errorMessage, EVENTS, type AppSettings, type Notice, type ProjectView, type SetupStatus } from "./api";
 import { Welcome } from "./screens/Welcome";
 import { Setup } from "./screens/Setup";
 import { Settings } from "./screens/Settings";
@@ -9,6 +9,7 @@ import { Work, type WorkView } from "./screens/Work";
 import { TeamScreen } from "./screens/TeamScreen";
 import { QuitDialog } from "./components/QuitDialog";
 import { ProjectMenu, useProjects } from "./components/ProjectMenu";
+import { AwayBanner } from "./components/AwayBanner";
 import { DevModeContext } from "./plain";
 import { applyTheme, loadTheme } from "./theme";
 import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
@@ -70,6 +71,21 @@ export default function App() {
     setWork({ kind: "chat", id: null, nonce: Date.now() });
   };
 
+  // 알림 [열기]: 다른 프로젝트 일이면 먼저 그 프로젝트로 바꾼 뒤 해당 화면을 연다
+  async function openNotice(n: Notice) {
+    if (!n.target) return;
+    const target = { kind: n.target.kind, id: n.target.id };
+    try {
+      if (n.projectId != null && project && n.projectId !== project.id) {
+        setProject(await api.switchProject(n.projectId));
+      }
+      setWork({ ...target, nonce: Date.now() });
+      setTab("work");
+    } catch {
+      /* 프로젝트 폴더가 사라진 경우 등: 조용히 무시 */
+    }
+  }
+
   // 상단 "홈" 옆 숫자 = 이 프로젝트에서 사장이 답해야 하는 요청 수. 실행 상태가 바뀔 때만 다시 센다.
   useEffect(() => {
     const load = () =>
@@ -117,6 +133,11 @@ export default function App() {
             </button>
           </div>
         </header>
+        <AwayBanner
+          onOpen={openNotice}
+          currentProjectId={project.id}
+          projectName={(id) => projects.list.find((p) => p.id === id)?.name ?? null}
+        />
         <main className="content" key={project.id}>
           {tab === "home" && <Home onOpen={openWork} onTeam={() => setTab("team")} />}
           {tab === "work" && (

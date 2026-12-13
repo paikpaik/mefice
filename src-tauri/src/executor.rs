@@ -18,6 +18,7 @@ use tokio::time::Instant;
 
 use crate::db::Db;
 use crate::error::{AppError, AppResult};
+use crate::notify;
 use crate::pm;
 use crate::runtime::claude_code::{self, Session};
 use crate::runtime::{Parsed, RunEvent};
@@ -616,6 +617,64 @@ impl<R: Runtime> Executor<R> {
         let _ = self.app.emit(EVENT_PM_MESSAGE, msg);
     }
 
+    /// 사장 확인 요청 알림 (창을 보고 있지 않을 때)
+    fn notify_request(&self, run_id: i64, tool_name: &str) {
+        let info = self.db().conn().ok().and_then(|c| {
+            let run = task::get_run(&c, run_id).ok()?;
+            let t = task::get_task(&c, run.task_id).ok()?;
+            let who = if t.mode == "chat" {
+                "대화".to_string()
+            } else {
+                crate::agent::get(&c, run.agent_id).ok()?.name
+            };
+            Some((t, who))
+        });
+        if let Some((t, who)) = info {
+            notify::send(
+                &self.app,
+                notify::Notice::new(
+                    format!("확인 필요 · {}", notify::request_label(tool_name)),
+                    format!("{who} · {}", t.title),
+                )
+                .to(notify::task_target(&t.mode), Some(t.id))
+                .in_project(t.project_id),
+            );
+        }
+    }
+
+    /// 실행이 끝났을 때 알릴 것: 팀원에게 직접 맡긴 일(이슈·반복 업무 포함)의 끝·실패, PM 실패.
+    /// 팀에게 맡긴 일의 위임 작업은 PM 결과 보고서로 알리므로 여기서는 알리지 않는다.
+    fn notify_finished(&self, run_id: i64) {
+        let Some((run, t, who)) = self.db().conn().ok().and_then(|c| {
+            let run = task::get_run(&c, run_id).ok()?;
+            let t = task::get_task(&c, run.task_id).ok()?;
+            let who = crate::agent::get(&c, run.agent_id).ok()?.name;
+            Some((run, t, who))
+        }) else {
+            return;
+        };
+        let n = match (t.mode.as_str(), run.status) {
+            ("direct", RunStatus::Succeeded) => notify::Notice::new(
+                format!("작업 끝 · {}", t.title),
+                format!("{who} · 결과를 확인해 주세요"),
+            ),
+            ("direct", RunStatus::Failed) => notify::Notice::new(
+                format!("작업이 막혔어요 · {}", t.title),
+                format!("{who} · {}", run.error.as_deref().unwrap_or("원인을 확인해 주세요")),
+            ),
+            (task::MODE_PM, RunStatus::Failed) => notify::Notice::new(
+                format!("PM이 멈췄어요 · {}", t.title),
+                run.error.unwrap_or_else(|| "원인을 확인해 주세요".into()),
+            ),
+            _ => return,
+        };
+        notify::send(
+            &self.app,
+            n.to(notify::task_target(&t.mode), Some(t.id))
+                .in_project(t.project_id),
+        );
+    }
+
     /// PM 턴 결과 → 결정 메시지 기록, 위임 작업 생성
     fn after_pm_turn(
         self: &Arc<Self>,
@@ -636,13 +695,59 @@ impl<R: Runtime> Executor<R> {
                 if fx.queued {
                     self.pump();
                 }
+                if !is_error {
+                    self.notify_pm_turn(run, &fx.messages);
+                }
             }
             Err(e) => eprintln!("[executor] PM 결정 처리 실패 run={}: {e}", run.id),
         }
     }
 
+    /// PM 턴 알림: 결과 보고서 도착, 이슈 정리 끝
+    fn notify_pm_turn(&self, run: &task::Run, messages: &[pm::Message]) {
+        let Ok(c) = self.db().conn() else { return };
+        let Ok(t) = task::get_task(&c, run.task_id) else { return };
+        if t.mode == task::MODE_ISSUE_DRAFT {
+            let n: i64 = c
+                .query_row(
+                    "SELECT COUNT(*) FROM issues WHERE draft_task_id = ?1",
+                    [t.id],
+                    |r| r.get(0),
+                )
+                .unwrap_or(0);
+            drop(c);
+            notify::send(
+                &self.app,
+                notify::Notice::new(
+                    "이슈 정리가 끝났어요",
+                    if n > 0 {
+                        format!("초안 {n}개 · 확인하고 등록해 주세요")
+                    } else {
+                        "정리하지 못했어요. 내용을 조금 더 적어 다시 맡겨 보세요".into()
+                    },
+                )
+                .to("issues", None)
+                .in_project(t.project_id),
+            );
+            return;
+        }
+        drop(c);
+        if messages
+            .iter()
+            .any(|m| m.author == "pm" && m.payload.as_ref().is_some_and(|p| p["mode"] == "report"))
+        {
+            notify::send(
+                &self.app,
+                notify::Notice::new("결과 보고서가 도착했어요", t.title.clone())
+                    .to("goal", Some(t.id))
+                    .in_project(t.project_id),
+            );
+        }
+    }
+
     /// 실행 종료 → PM 쪽 알림, 위임 작업이면 PM에게 결과 보고 (이벤트 기반, 폴링 없음)
     async fn after_run_finished(self: &Arc<Self>, run_id: i64) {
+        self.notify_finished(run_id);
         let fx = self.db().conn().and_then(|c| {
             let run = task::get_run(&c, run_id)?;
             pm::on_run_finished(&c, &run)
@@ -898,6 +1003,7 @@ impl<R: Runtime> Executor<R> {
                                             tool_name,
                                         });
                                         self.set_status(run_id, RunStatus::WaitingForApproval);
+                                        self.notify_request(run_id, &ap.tool_name);
                                     }
                                     Err(e) => {
                                         // 기록 실패 시 안전하게 거부

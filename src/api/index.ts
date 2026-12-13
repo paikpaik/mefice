@@ -9,6 +9,8 @@ export interface AppSettings {
   devMode: boolean;
   /** 중간 확인: off | large(큰 일만) | all(파일을 고치는 일 모두) */
   checkIn: "off" | "large" | "all";
+  /** 창을 보고 있지 않을 때 시스템 알림 */
+  notify: boolean;
 }
 
 export interface GitInfo {
@@ -718,7 +720,19 @@ export const EVENTS = {
   runDelta: "run-delta",
   runActivity: "run-activity",
   runtimeCommands: "runtime-commands",
+  notice: "notice",
 } as const;
+
+/** 알림 (자리를 비운 사이 일어난 일). target은 일 화면에서 열 곳 */
+export interface Notice {
+  title: string;
+  body: string;
+  target: { kind: "chat" | "goal" | "task" | "issues" | "routines"; id: number | null } | null;
+  projectId: number | null;
+  at: number;
+  /** 시스템 알림을 실제로 보냈는지 */
+  system: boolean;
+}
 
 /** 처음 실행 안내: AI 실행 도구 설치·로그인 상태 (계정 정보는 담지 않음) */
 export interface SetupStatus {
@@ -794,6 +808,7 @@ export const api = {
   pmSend: (goalId: number | null, text: string) => invoke<number>("pm_send", { goalId, text }),
 
   getTaskDiff: (taskId: number) => invoke<TaskDiff>("get_task_diff", { taskId }),
+  sendTestNotification: () => invoke<void>("send_test_notification"),
   listRoutines: () => invoke<Routine[]>("list_routines"),
   saveRoutine: (id: number | null, input: RoutineInput) => invoke<Routine>("save_routine", { id, input }),
   deleteRoutine: (id: number) => invoke<void>("delete_routine", { id }),

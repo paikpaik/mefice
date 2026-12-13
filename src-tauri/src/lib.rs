@@ -11,6 +11,7 @@ mod executor;
 mod git;
 mod issues;
 mod lifecycle;
+mod notify;
 mod memory;
 mod office;
 mod pm;
@@ -56,6 +57,7 @@ pub(crate) fn recover_on_startup(conn: &rusqlite::Connection) -> error::AppResul
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_notification::init())
         .setup(|app| {
             // macOS: ~/Library/Application Support/dev.mefice.app/mefice.db
             let data_dir = app.path().app_data_dir()?;
@@ -72,13 +74,21 @@ pub fn run() {
             let handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {
                 loop {
-                    let started = handle
+                    let tick = handle
                         .state::<db::Db>()
                         .conn()
                         .map(|c| routines::tick(&c))
-                        .unwrap_or(false);
-                    if started {
+                        .unwrap_or_default();
+                    if tick.started {
                         handle.state::<std::sync::Arc<executor::Executor>>().pump();
+                    }
+                    for (title, project_id, err) in tick.failed {
+                        notify::send(
+                            &handle,
+                            notify::Notice::new(format!("반복 업무를 시작하지 못했어요 · {title}"), err)
+                                .to("routines", None)
+                                .in_project(project_id),
+                        );
                     }
                     tokio::time::sleep(std::time::Duration::from_secs(30)).await;
                 }
@@ -121,6 +131,7 @@ pub fn run() {
             commands::get_report_tasks,
             commands::get_dashboard,
             commands::get_issue_board,
+            commands::send_test_notification,
             commands::list_routines,
             commands::save_routine,
             commands::delete_routine,
@@ -195,7 +206,9 @@ mod restore_tests {
                 &settings::AppSettings {
                     max_concurrency: 4,
                     close_to_tray: false,
-                    dev_mode: false,                    check_in: "large".into(),
+                    dev_mode: false,
+                    check_in: "large".into(),
+                    notify: false,
                 },
             )
             .unwrap();

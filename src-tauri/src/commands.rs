@@ -757,6 +757,12 @@ pub async fn restore_checkpoint(
     executor.restore_checkpoint(checkpoint_id).await
 }
 
+/// 알림 시험 (macOS 알림 권한 확인용)
+#[tauri::command]
+pub async fn send_test_notification(app: tauri::AppHandle) -> AppResult<()> {
+    crate::notify::test(&app).map_err(|e| AppError::Internal(format!("알림을 보내지 못했어요: {e}")))
+}
+
 // ---------- 반복 업무 (S6) ----------
 
 #[tauri::command]

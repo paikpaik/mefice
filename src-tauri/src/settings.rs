@@ -21,6 +21,8 @@ pub struct AppSettings {
     pub dev_mode: bool,
     /// 중간 확인(S3): off | large(큰 일만) | all(쓰기 작업 전부). 팀원이 방향을 잡은 뒤 사장에게 한 번 묻는다
     pub check_in: String,
+    /// 창을 보고 있지 않을 때 시스템 알림 (확인 요청·결과 보고서·작업 끝)
+    pub notify: bool,
 }
 
 impl Default for AppSettings {
@@ -30,6 +32,7 @@ impl Default for AppSettings {
             close_to_tray: true,
             dev_mode: false,
             check_in: "off".into(),
+            notify: true,
         }
     }
 }
@@ -143,7 +146,9 @@ mod tests {
         let s = AppSettings {
             max_concurrency: 3,
             close_to_tray: false,
-            dev_mode: false,            check_in: "large".into(),
+            dev_mode: false,
+            check_in: "large".into(),
+            notify: false,
         };
         save(&conn, &s).unwrap();
         assert_eq!(load(&conn).unwrap(), s);

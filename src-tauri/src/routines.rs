@@ -345,18 +345,29 @@ pub fn due(conn: &Connection, now: i64) -> AppResult<Vec<i64>> {
         .collect())
 }
 
-/// 예정된 회차를 모두 시작한다. 시작한 게 있으면 true (실행 관리자 pump 필요)
-pub fn tick(conn: &Connection) -> bool {
+#[derive(Debug, Default)]
+pub struct Tick {
+    /// 시작한 회차가 있으면 true (실행 관리자 pump 필요)
+    pub started: bool,
+    /// 시작하지 못한 반복 업무 (이름, 프로젝트, 사유) — 사장에게 알린다
+    pub failed: Vec<(String, i64, String)>,
+}
+
+/// 예정된 회차를 모두 시작한다.
+pub fn tick(conn: &Connection) -> Tick {
+    let mut out = Tick::default();
     let Ok(ids) = due(conn, now_ms()) else {
-        return false;
+        return out;
     };
-    let mut started = false;
     for id in ids {
         match run_once(conn, id) {
-            Ok(Some(_)) => started = true,
+            Ok(Some(_)) => out.started = true,
             Ok(None) => {}
             Err(e) => {
                 eprintln!("[routines] 반복 업무 #{id} 실행 실패: {e}");
+                if let Ok(r) = get(conn, id) {
+                    out.failed.push((r.title.clone(), r.project_id, e.to_string()));
+                }
                 // 같은 오류로 매번 다시 시도하지 않게 다음 회차로 넘긴다
                 if let Ok(r) = get(conn, id) {
                     let next = r
@@ -371,7 +382,7 @@ pub fn tick(conn: &Connection) -> bool {
             }
         }
     }
-    started
+    out
 }
 
 #[cfg(test)]
@@ -447,7 +458,7 @@ mod tests {
         conn.execute("UPDATE routines SET next_run_at = 1 WHERE id = ?1", [r.id])
             .unwrap();
         assert_eq!(due(&conn, now_ms()).unwrap(), vec![r.id]);
-        assert!(tick(&conn));
+        assert!(tick(&conn).started);
         assert!(
             due(&conn, now_ms()).unwrap().is_empty(),
             "다음 회차로 넘어감"

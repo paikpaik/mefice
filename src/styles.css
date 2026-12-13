@@ -254,7 +254,7 @@ button.chip { cursor: pointer; }
 .chip-input { width: 140px; }
 
 /* ---------- 앱 골격 ---------- */
-.shell { display: grid; grid-template-rows: auto 1fr; height: 100vh; }
+.shell { display: grid; grid-template-rows: auto auto 1fr; height: 100vh; }
 .topbar {
   display: flex; align-items: center; gap: 22px;
   height: 60px; padding: 0 20px;
@@ -330,6 +330,19 @@ button.chip { cursor: pointer; }
 .content {
   overflow: auto; padding: 26px 28px; min-height: 0;
 }
+
+/* ---------- 자리를 비운 사이 (알림 띠) ---------- */
+.away {
+  width: min(980px, calc(100% - 56px)); margin: 14px auto 0; padding: 10px 14px 12px;
+  background: var(--surface); border: 2px solid var(--edge); border-radius: var(--radius); box-shadow: 4px 4px 0 var(--brand);
+  display: flex; flex-direction: column; gap: 6px;
+}
+.away-head { display: flex; align-items: center; justify-content: space-between; }
+.away ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.away li { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: var(--radius-sm); background: var(--brand-soft); }
+.away-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.away-text strong { font-weight: 800; }
+.away p { margin: 0; }
 
 /* ---------- 파일철 (설정 > 프로젝트) ---------- */
 .project-folder { display: flex; flex-direction: column; }
