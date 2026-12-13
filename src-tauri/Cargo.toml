@@ -27,6 +27,7 @@ rusqlite = { version = "0.43.0", features = ["bundled"] }
 tokio = { version = "1.54.1", features = ["process", "io-util", "sync", "time", "macros", "rt"] }
 uuid = { version = "1.29.3", features = ["v4"] }
 libc = "0.2.191"
+chrono = { version = "0.4.46", default-features = false, features = ["clock", "std"] }
 
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration

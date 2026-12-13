@@ -349,6 +349,37 @@ export interface PmDecision {
   reportTaskIds?: number[];
 }
 
+/** 반복 업무 (S6) */
+export interface RoutineSchedule {
+  kind: "daily" | "weekdays" | "weekly" | "monthly";
+  /** 0=월 … 6=일 */
+  weekday: number;
+  /** 1~28 */
+  day: number;
+  hour: number;
+  minute: number;
+}
+
+export interface Routine {
+  id: number;
+  projectId: number;
+  title: string;
+  prompt: string;
+  /** null이면 팀에게(PM) */
+  agentId: number | null;
+  agentName: string | null;
+  schedule: RoutineSchedule;
+  enabled: boolean;
+  nextRunAt: number | null;
+  lastRunAt: number | null;
+  lastTaskId: number | null;
+  lastKind: "goal" | "task" | null;
+  lastStatus: RunStatus | "running" | null;
+  createdAt: number;
+}
+
+export type RoutineInput = Pick<Routine, "title" | "prompt" | "agentId" | "schedule" | "enabled">;
+
 /** 이슈 보드 (S7) */
 export type IssueStatus = "draft" | "backlog" | "in_progress" | "in_review" | "done" | "canceled";
 export type IssueSize = "small" | "medium" | "large";
@@ -743,6 +774,11 @@ export const api = {
   pmSend: (goalId: number | null, text: string) => invoke<number>("pm_send", { goalId, text }),
 
   getTaskDiff: (taskId: number) => invoke<TaskDiff>("get_task_diff", { taskId }),
+  listRoutines: () => invoke<Routine[]>("list_routines"),
+  saveRoutine: (id: number | null, input: RoutineInput) => invoke<Routine>("save_routine", { id, input }),
+  deleteRoutine: (id: number) => invoke<void>("delete_routine", { id }),
+  /** 지금 한 번 실행. 이전 회차가 진행 중이면 null */
+  runRoutineNow: (id: number) => invoke<number | null>("run_routine_now", { id }),
   getIssueBoard: () => invoke<IssueBoard>("get_issue_board"),
   requestIssueDrafts: (text: string) => invoke<number>("request_issue_drafts", { text }),
   updateIssue: (id: number, input: IssueInput) => invoke<Issue>("update_issue", { id, input }),

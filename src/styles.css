@@ -802,6 +802,25 @@ button.ghost:hover:not(:disabled) { color: var(--danger); border-color: transpar
 .badge.status-in_review { background: var(--brand); color: var(--brand-ink); }
 .badge.status-done { background: color-mix(in srgb, var(--ok) 15%, transparent); color: var(--ok); }
 
+/* 반복 업무 (S6) */
+.routines { display: flex; flex-direction: column; gap: 14px; height: 100%; overflow: auto; padding: 2px 6px 8px 2px; max-width: 980px; }
+.routine-form { background: var(--surface); border: 2px solid var(--edge); border-radius: var(--radius); box-shadow: var(--pop); padding: 14px 16px; display: flex; flex-direction: column; gap: 4px; }
+.routine-schedule { display: flex; flex-wrap: wrap; gap: 0 12px; align-items: flex-end; }
+.routine-preview { margin-bottom: 18px; font-weight: 700; color: var(--text); }
+.routine-schedule input[type="time"] { padding-top: 5px; padding-bottom: 5px; }
+.routine-examples { display: flex; flex-direction: column; gap: 8px; }
+.routine-examples p { margin: 0; }
+.routine-list { display: flex; flex-direction: column; gap: 10px; }
+.routine-card { display: grid; grid-template-columns: 150px 1fr auto; gap: 14px; align-items: center; background: var(--surface); border: 1.5px solid var(--line); border-radius: var(--radius); padding: 12px 14px; }
+.routine-card.off { opacity: 0.6; }
+.routine-when { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; background: var(--brand-soft); border-radius: var(--radius-sm); }
+.routine-when strong { font-size: 15px; font-weight: 900; letter-spacing: -0.02em; }
+.routine-card.off .routine-when { background: var(--sunken); }
+.routine-main { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.routine-title { font-size: 15px; font-weight: 800; }
+.routine-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.switch { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; cursor: pointer; margin-right: 4px; }
+
 /* 결과 보고서 (S1) */
 .report {
   align-self: stretch; max-width: 760px; position: relative; margin: 12px 6px 6px 0; flex-shrink: 0;
@@ -876,6 +895,8 @@ button.ghost:hover:not(:disabled) { color: var(--danger); border-color: transpar
   .stats { grid-template-columns: 1fr 1fr; }
   .kanban { grid-template-columns: 1fr 1fr; }
   .issue-fields { grid-template-columns: 1fr; }
+  .routine-card { grid-template-columns: 1fr; }
+  .routine-actions { justify-content: flex-start; }
   .chat, .pm, .tasks-body { grid-template-columns: 1fr; }
   .chat-list, .goal-list, .task-list { max-height: 180px; }
   .topbar { gap: 12px; padding: 0 12px; }

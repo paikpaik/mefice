@@ -713,6 +713,49 @@ pub async fn restore_checkpoint(
     executor.restore_checkpoint(checkpoint_id).await
 }
 
+// ---------- 반복 업무 (S6) ----------
+
+#[tauri::command]
+pub async fn list_routines(db: State<'_, Db>) -> AppResult<Vec<crate::routines::Routine>> {
+    let conn = db.conn()?;
+    let project = current_project(&conn)?;
+    crate::routines::list(&conn, project.id)
+}
+
+/// id가 없으면 새로 만들고, 있으면 고친다
+#[tauri::command]
+pub async fn save_routine(
+    db: State<'_, Db>,
+    id: Option<i64>,
+    input: crate::routines::RoutineInput,
+) -> AppResult<crate::routines::Routine> {
+    let conn = db.conn()?;
+    match id {
+        Some(id) => crate::routines::update(&conn, id, &input),
+        None => {
+            let project = current_project(&conn)?;
+            crate::routines::create(&conn, project.id, &input)
+        }
+    }
+}
+
+#[tauri::command]
+pub async fn delete_routine(db: State<'_, Db>, id: i64) -> AppResult<()> {
+    crate::routines::delete(&*db.conn()?, id)
+}
+
+/// 지금 한 번 실행 (이전 회차가 진행 중이면 None)
+#[tauri::command]
+pub async fn run_routine_now(
+    db: State<'_, Db>,
+    executor: State<'_, Arc<Executor>>,
+    id: i64,
+) -> AppResult<Option<i64>> {
+    let started = crate::routines::run_once(&*db.conn()?, id)?;
+    executor.pump();
+    Ok(started)
+}
+
 // ---------- 이슈 보드 (S7) ----------
 
 #[tauri::command]

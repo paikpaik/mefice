@@ -245,6 +245,24 @@ const MIGRATIONS: &[&str] = &[
     );
     CREATE INDEX idx_issues_project ON issues(project_id, status);
     "#,
+    // v13: 반복 업무 (S6)
+    r#"
+    CREATE TABLE routines (
+        id           INTEGER PRIMARY KEY,
+        project_id   INTEGER NOT NULL REFERENCES projects(id),
+        title        TEXT    NOT NULL,
+        prompt       TEXT    NOT NULL,
+        agent_id     INTEGER REFERENCES agents(id),  -- NULL이면 팀에게(PM)
+        schedule     TEXT    NOT NULL,               -- JSON {kind, weekday, day, hour, minute}
+        enabled      INTEGER NOT NULL DEFAULT 1,
+        next_run_at  INTEGER,
+        last_run_at  INTEGER,
+        last_task_id INTEGER REFERENCES tasks(id),
+        created_at   INTEGER NOT NULL,
+        updated_at   INTEGER NOT NULL
+    );
+    CREATE INDEX idx_routines_due ON routines(enabled, next_run_at);
+    "#,
 ];
 
 pub fn migrate(conn: &mut Connection) -> AppResult<()> {

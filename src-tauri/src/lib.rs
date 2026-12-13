@@ -16,6 +16,7 @@ mod office;
 mod pm;
 mod project;
 mod report;
+mod routines;
 mod runtime;
 mod settings;
 mod setup;
@@ -67,6 +68,21 @@ pub fn run() {
             ));
             app.manage(lifecycle::QuitGate::default());
             lifecycle::setup_tray(app)?;
+            // 반복 업무(S6): 30초마다 예정된 회차를 시작한다 (모델 호출은 회차가 시작될 때만)
+            let handle = app.handle().clone();
+            tauri::async_runtime::spawn(async move {
+                loop {
+                    let started = handle
+                        .state::<db::Db>()
+                        .conn()
+                        .map(|c| routines::tick(&c))
+                        .unwrap_or(false);
+                    if started {
+                        handle.state::<std::sync::Arc<executor::Executor>>().pump();
+                    }
+                    tokio::time::sleep(std::time::Duration::from_secs(30)).await;
+                }
+            });
             Ok(())
         })
         .on_window_event(lifecycle::on_window_event)
@@ -101,6 +117,10 @@ pub fn run() {
             commands::get_report_tasks,
             commands::get_dashboard,
             commands::get_issue_board,
+            commands::list_routines,
+            commands::save_routine,
+            commands::delete_routine,
+            commands::run_routine_now,
             commands::request_issue_drafts,
             commands::update_issue,
             commands::register_issues,
