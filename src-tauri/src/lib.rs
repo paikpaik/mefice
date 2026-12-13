@@ -14,6 +14,7 @@ mod memory;
 mod office;
 mod pm;
 mod project;
+mod report;
 mod runtime;
 mod settings;
 mod setup;
@@ -96,6 +97,8 @@ pub fn run() {
             commands::get_goal,
             commands::pm_send,
             commands::get_task_diff,
+            commands::get_report_tasks,
+            commands::read_report_file,
             commands::merge_task,
             commands::discard_task_workspace,
             commands::list_templates,

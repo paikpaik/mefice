@@ -47,6 +47,8 @@ pub const PM_SCHEMA: &str = r#"{
         "required": ["key", "agentId", "title", "goal", "scope", "paths", "doneCriteria"]
       }
     },
+    "done": {"type": "array", "maxItems": 5, "items": {"type": "string"}, "description": "mode=report일 때: 한 일. 사장이 이해할 쉬운 말로 한 줄씩"},
+    "checks": {"type": "array", "maxItems": 3, "items": {"type": "string"}, "description": "mode=report일 때: 사장이 직접 확인하거나 결정할 것. 없으면 빈 배열"},
     "hire": {
       "type": "object",
       "properties": {
@@ -67,7 +69,7 @@ const PM_SYSTEM: &str = "당신은 Mefice 개발팀의 PM입니다. 사용자의
 - delegate: 팀원에게 맡깁니다. 보통 tasks 1개입니다. 서로 독립적이고 각각 충분히 큰 작업일 때만 여러 개(최대 5개)로 나눕니다. 나누면 PM 취합 비용과 통합 비용이 늘어납니다.
 - ask: 목표나 완료 조건이 불분명해 진행할 수 없을 때만 질문합니다.
 - hire: 맡길 만한 팀원이 없을 때 고용할 역할을 hire에 제안합니다. 고용은 사용자가 확정합니다.
-- report: 팀원 작업 결과를 받았을 때 결과와 검증 내용을 사용자에게 요약합니다. 실패했다면 원인과 다음 조치를 제안하고, 다시 맡기려면 delegate를 씁니다.
+- report: 팀원 작업 결과를 받았을 때 결과 보고서를 씁니다. reply는 결과 한두 문장, done은 한 일(쉬운 말, 최대 5줄), checks는 사장이 직접 확인하거나 결정할 것(최대 3개, 예: '약관의 회사명과 연락처가 맞는지'). 파일 목록은 앱이 따로 보여 주므로 적지 않습니다. 실패했다면 원인과 다음 조치를 제안하고, 다시 맡기려면 delegate를 씁니다.
 
 ## 규칙
 - 탐색은 실행 방식을 정하는 데 필요한 만큼만 합니다. 구현을 위한 세부 탐색은 담당자에게 맡깁니다.
@@ -118,6 +120,12 @@ pub struct Decision {
     pub tasks: Vec<DelegateSpec>,
     #[serde(default)]
     pub hire: Option<HireSuggestion>,
+    /// report: 한 일
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub done: Vec<String>,
+    /// report: 사장이 확인할 것
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub checks: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -483,7 +491,7 @@ pub fn report_prompt(conn: &Connection, report: &str) -> AppResult<String> {
     Ok(compose_pm_prompt(
         &team_summary(conn)?,
         "작업 결과 보고",
-        &format!("{report}\n\nmode=report로 사용자에게 결과와 검증 내용을 요약하세요."),
+        &format!("{report}\n\nmode=report로 결과 보고서(reply·done·checks)를 쓰세요."),
     ))
 }
 
@@ -528,7 +536,11 @@ pub fn on_pm_turn(
         return Ok(fx);
     };
 
-    let payload = serde_json::to_value(&decision)?;
+    let mut payload = serde_json::to_value(&decision)?;
+    if decision.mode == "report" {
+        // 보고서 카드가 바뀐 파일을 보여 줄 작업 (로컬 계산, 모델에게 묻지 않음)
+        payload["reportTaskIds"] = json!(crate::report::latest_plan_task_ids(conn, goal.id)?);
+    }
     fx.messages.push(add_message(
         conn,
         &goal,
@@ -1261,5 +1273,15 @@ mod tests {
             prompt.contains(&format!("작업 #{}", kids[0].id))
                 && prompt.contains("실행 오류: 테스트 실패")
         );
+
+        // 보고 결정: 한 일·확인할 것이 저장되고, 보고서 대상 작업은 이 계획의 작업들
+        let report = json!({"mode": "report", "reply": "둘 다 끝났어요", "done": ["a 작성"], "checks": ["b 실패 원인 확인"]});
+        let fx = on_pm_turn(&conn, &pm_run, Some(&report), None, false).unwrap();
+        let payload = fx.messages[0].payload.as_ref().unwrap();
+        assert_eq!(payload["done"], json!(["a 작성"]));
+        assert_eq!(payload["checks"], json!(["b 실패 원인 확인"]));
+        assert_eq!(payload["reportTaskIds"], json!([kids[0].id, kids[1].id]));
+        let rt = crate::report::tasks(&conn, &[kids[0].id]).unwrap();
+        assert_eq!((rt[0].agent_name.as_str(), rt[0].isolated), ("민수", true));
     }
 }

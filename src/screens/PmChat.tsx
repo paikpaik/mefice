@@ -17,6 +17,7 @@ import {
 } from "../api";
 import { StatusBadge } from "../components/StatusBadge";
 import { IntegrationBadge } from "../components/DiffPanel";
+import { ReportCard } from "../components/ReportCard";
 import { fmtCost, fmtTokens } from "../components/Usage";
 import { inputFromTemplate, templateForRole } from "../office/hire";
 
@@ -219,11 +220,12 @@ function MessageRow({
     );
   }
   const d = m.payload as PmDecision | null;
+  if (d?.mode === "report") return <ReportCard m={m} d={d} onOpenTask={onOpenTask} />;
   return (
     <div className="msg msg-pm">
       <div className="row small">
         <strong>PM</strong>
-        {d && <span className={`badge ${d.mode === "report" ? "ok" : d.mode === "ask" ? "warn" : "info"}`}>{MODE_LABEL[d.mode]}</span>}
+        {d && <span className={`badge ${d.mode === "ask" ? "warn" : "info"}`}>{MODE_LABEL[d.mode]}</span>}
       </div>
       <div className="msg-text">{m.text}</div>
       {d?.mode === "delegate" &&

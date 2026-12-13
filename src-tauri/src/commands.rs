@@ -472,6 +472,25 @@ pub async fn get_task_diff(app: tauri::AppHandle, task_id: i64) -> AppResult<wor
     with_db_blocking(app, move |c| workspace::diff(c, task_id)).await
 }
 
+/// 결과 보고서: 작업별 바뀐 파일
+#[tauri::command]
+pub async fn get_report_tasks(
+    app: tauri::AppHandle,
+    task_ids: Vec<i64>,
+) -> AppResult<Vec<crate::report::ReportTask>> {
+    with_db_blocking(app, move |c| crate::report::tasks(c, &task_ids)).await
+}
+
+/// 결과 보고서: 작업 결과 파일 미리보기 (따로 작업한 경우 적용 전 결과 기준)
+#[tauri::command]
+pub async fn read_report_file(
+    app: tauri::AppHandle,
+    task_id: i64,
+    path: String,
+) -> AppResult<crate::report::FilePreview> {
+    with_db_blocking(app, move |c| crate::report::read_file(c, task_id, &path)).await
+}
+
 /// 사용자 현재 브랜치에 병합 (사용자 확정 시에만 호출)
 #[tauri::command]
 pub async fn merge_task(app: tauri::AppHandle, task_id: i64) -> AppResult<String> {

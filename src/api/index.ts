@@ -329,6 +329,29 @@ export interface PmDecision {
   reply: string;
   tasks: DelegateSpec[];
   hire: HireSuggestion | null;
+  /** report: 한 일 */
+  done?: string[];
+  /** report: 사장이 확인할 것 */
+  checks?: string[];
+  /** report: 보고서가 다루는 작업 (앱이 붙임) */
+  reportTaskIds?: number[];
+}
+
+/** 결과 보고서: 작업별 바뀐 파일 */
+export interface ReportTask {
+  taskId: number;
+  title: string;
+  agentName: string;
+  status: RunStatus | null;
+  integration: "none" | "merged" | "discarded";
+  isolated: boolean;
+  files: FileChange[];
+}
+
+export interface FilePreview {
+  path: string;
+  content: string;
+  truncated: boolean;
 }
 
 export interface Message {
@@ -625,6 +648,8 @@ export const api = {
   pmSend: (goalId: number | null, text: string) => invoke<number>("pm_send", { goalId, text }),
 
   getTaskDiff: (taskId: number) => invoke<TaskDiff>("get_task_diff", { taskId }),
+  getReportTasks: (taskIds: number[]) => invoke<ReportTask[]>("get_report_tasks", { taskIds }),
+  readReportFile: (taskId: number, path: string) => invoke<FilePreview>("read_report_file", { taskId, path }),
   startChat: (text: string, options: ChatOptions, images: ImageAttachment[] = []) =>
     invoke<number>("start_chat", { text, options, images }),
   chatSend: (chatId: number, text: string, images: ImageAttachment[] = []) =>

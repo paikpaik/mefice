@@ -688,6 +688,42 @@ button.chip { cursor: pointer; }
 .q-opt.active { border: 2px solid var(--ink); background: var(--brand-soft); }
 .plan-body { max-height: 320px; overflow: auto; background: var(--sunken); border-radius: var(--radius-sm); padding: 8px 12px; }
 
+/* 결과 보고서 (S1) */
+.report {
+  align-self: stretch; max-width: 760px; position: relative; margin: 12px 6px 6px 0; flex-shrink: 0;
+  background: var(--surface); border: 2px solid var(--edge); border-radius: 16px; box-shadow: var(--pop);
+  padding: 20px 20px 16px; display: flex; flex-direction: column; gap: 14px;
+}
+.report-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.report-head .badge { margin-left: auto; }
+.sticker.static { position: static; transform: rotate(-2deg); display: inline-block; }
+.report-summary { margin: 0; font-size: 16px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.55; white-space: pre-wrap; }
+.report h4 { margin: 0 0 6px; font-size: 13px; font-weight: 900; display: flex; align-items: center; gap: 6px; }
+.report-done { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 3px; }
+.report-done li::marker { color: var(--faint); }
+.report-checks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.report-checks label {
+  display: flex; align-items: flex-start; gap: 9px; cursor: pointer; padding: 8px 10px;
+  background: var(--brand-soft); border-radius: var(--radius-sm); font-weight: 600;
+}
+.report-checks label input { margin-top: 2px; flex-shrink: 0; }
+.report-checks label.checked { background: var(--sunken); color: var(--muted); text-decoration: line-through; font-weight: 500; }
+.report-task { border: 1.5px solid var(--line); border-radius: var(--radius-sm); padding: 9px 12px; display: flex; flex-direction: column; gap: 6px; }
+.report-task + .report-task { margin-top: 8px; }
+.report-task-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.report-task-head > strong { min-width: 0; }
+.report-task-head > button { margin-left: auto; flex-shrink: 0; }
+.small-btn { font-size: 12px; padding: 4px 11px; }
+.report-files { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.report-files li { display: grid; grid-template-columns: 34px 1fr auto; gap: 8px; align-items: center; padding: 4px 4px; border-radius: 6px; }
+.report-files li:hover { background: var(--hover); }
+.preview-modal { width: min(920px, calc(100vw - 32px)); height: min(80vh, 900px); }
+.preview-modal .card-header { margin-bottom: 0; }
+.preview-modal h2.mono { font-size: 14px; min-width: 0; }
+.preview-body { flex: 1; min-height: 0; overflow: auto; border-top: 1.5px solid var(--line); padding-top: 12px; display: flex; flex-direction: column; }
+.preview-frame { flex: 1; width: 100%; min-height: 400px; border: 1.5px solid var(--line); border-radius: var(--radius-sm); background: #fff; }
+.preview-text { margin: 0; font-family: var(--font-mono); font-size: 12px; line-height: 1.55; white-space: pre-wrap; word-break: break-word; }
+
 /* 할 일 · 입력창 */
 .todo-panel { border: 1.5px solid var(--line); border-radius: var(--radius-sm); padding: 6px 10px; font-size: 13px; background: var(--surface); }
 .todo { display: flex; gap: 6px; }
@@ -730,3 +766,9 @@ button.chip { cursor: pointer; }
   .form-grid, .form-grid.three, .hire-layout { grid-template-columns: 1fr; }
   .content { padding: 16px; }
 }
+
+/* 문서 미리보기는 문서답게 제목 크기를 키운다 */
+.preview-body .md { font-size: 14.5px; line-height: 1.75; max-width: 760px; }
+.preview-body .md h1 { font-size: 24px; font-weight: 900; letter-spacing: -0.03em; margin: 4px 0 12px; }
+.preview-body .md h2 { font-size: 18px; font-weight: 800; margin: 20px 0 8px; }
+.preview-body .md h3 { font-size: 15px; margin: 16px 0 6px; }
