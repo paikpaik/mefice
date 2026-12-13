@@ -42,7 +42,8 @@ pub const PM_SCHEMA: &str = r#"{
           "paths": {"type": "array", "items": {"type": "string"}, "description": "수정할 파일·폴더 경로 (프로젝트 기준 상대 경로)"},
           "dependsOn": {"type": "array", "items": {"type": "string"}, "description": "먼저 끝나야 하는 작업의 key"},
           "inputs": {"type": "string"},
-          "doneCriteria": {"type": "string"}
+          "doneCriteria": {"type": "string"},
+          "size": {"type": "string", "enum": ["small", "medium", "large"], "description": "작업 규모. 여러 파일·기능에 걸치면 large"}
         },
         "required": ["key", "agentId", "title", "goal", "scope", "paths", "doneCriteria"]
       }
@@ -100,6 +101,9 @@ pub struct DelegateSpec {
     pub inputs: String,
     #[serde(default)]
     pub done_criteria: String,
+    /// small | medium | large (중간 확인 판단용, 없으면 보통으로 본다)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -199,6 +203,7 @@ pub fn run_config(project: &Project, agent: &Agent) -> RunConfig {
         full_settings: false,
         keep_alive: false,
         stream_partial: false,
+        check_in_from: None,
     }
 }
 
@@ -332,6 +337,34 @@ fn compose_report_limited(
         out.push_str(&format!("\n\n실행 오류: {}", truncate_chars(err, 500).0));
     }
     Ok(out)
+}
+
+// ---------- 중간 확인 (S3) ----------
+
+const CHECK_IN_GUIDE: &str = "## 중간 확인\n\
+이 일은 시작 전에 사장에게 방향을 한 번 확인받습니다. 먼저 필요한 만큼만 살펴본 뒤 ExitPlanMode로 계획을 제출하세요. \
+계획은 사장이 읽을 쉬운 말로 짧게: 진행 방향, 바꿀 파일, 예상 시간, 사장이 정해야 할 것(있으면). \
+확인을 받으면 그대로 진행하고, 고쳐 달라는 의견이 오면 반영해 계획을 다시 제출합니다.";
+
+/// 설정에 따라 이 작업을 "방향 확인 후 진행"으로 바꾼다. 파일을 고치는 팀원에게만 적용된다.
+/// 계획 모드로 시작하고, 사장이 계획을 승인하면 원래 권한으로 돌아간다 (executor::decide).
+pub fn apply_check_in(conn: &Connection, cfg: &mut RunConfig, agent: &Agent, size: Option<&str>) -> AppResult<bool> {
+    let setting = crate::settings::load(conn)?.check_in;
+    let wanted = match setting.as_str() {
+        "all" => true,
+        "large" => size == Some("large"),
+        _ => false,
+    };
+    if !wanted || agent.kind != agent::KIND_WORKER || !agent.can_write() || cfg.check_in_from.is_some() {
+        return Ok(false);
+    }
+    cfg.check_in_from = Some(cfg.permission_mode);
+    cfg.permission_mode = agent::PermissionMode::Plan;
+    if !cfg.tools.iter().any(|t| t == "ExitPlanMode") {
+        cfg.tools.push("ExitPlanMode".into());
+    }
+    cfg.system_append = format!("{}\n\n{CHECK_IN_GUIDE}", cfg.system_append);
+    Ok(true)
 }
 
 // ---------- 메시지 ----------
@@ -731,6 +764,8 @@ fn create_plan(
             .iter()
             .find(|a| a.id == p.task.agent_id)
             .expect("검증된 팀원");
+        let mut cfg = run_config(&project, worker);
+        let checks_in = apply_check_in(conn, &mut cfg, worker, p.spec.size.as_deref())?;
         task::create_run_with_role(
             conn,
             task::NewRun {
@@ -738,7 +773,7 @@ fn create_plan(
                 agent_id: worker.id,
                 prompt: &p.task.prompt,
                 resume_session_id: None,
-                config: &run_config(&project, worker),
+                config: &cfg,
                 cwd: &project.path,
             },
             worker.usage_role(),
@@ -760,6 +795,11 @@ fn create_plan(
             " · 격리 작업 공간"
         } else {
             ""
+        };
+        let iso = if checks_in {
+            format!("{iso} · 시작 전 방향 확인")
+        } else {
+            iso.to_string()
         };
         fx.messages.push(add_message(
             conn,
@@ -1290,5 +1330,39 @@ mod tests {
         assert_eq!(payload["reportTaskIds"], json!([kids[0].id, kids[1].id]));
         let rt = crate::report::tasks(&conn, &[kids[0].id]).unwrap();
         assert_eq!((rt[0].agent_name.as_str(), rt[0].isolated), ("민수", true));
+    }
+
+    #[test]
+    fn 중간_확인은_설정과_규모에_따라_계획_모드로_시작한다() {
+        let db = Db::open_in_memory().unwrap();
+        let conn = db.conn().unwrap();
+        let (p, _d) = project(&conn);
+        let w = worker(&conn);
+        let base = run_config(&p, &w);
+        let set = |v: &str| {
+            let mut s = crate::settings::load(&conn).unwrap();
+            s.check_in = v.into();
+            crate::settings::save(&conn, &s).unwrap();
+        };
+
+        let mut c = base.clone();
+        assert!(!apply_check_in(&conn, &mut c, &w, Some("large")).unwrap(), "기본은 꺼짐");
+
+        set("large");
+        let mut c = base.clone();
+        assert!(!apply_check_in(&conn, &mut c, &w, Some("medium")).unwrap());
+        assert!(apply_check_in(&conn, &mut c, &w, Some("large")).unwrap());
+        assert_eq!(c.permission_mode, PermissionMode::Plan);
+        assert_eq!(c.check_in_from, Some(PermissionMode::AcceptEdits));
+        assert!(c.tools.contains(&"ExitPlanMode".to_string()) && c.system_append.contains("## 중간 확인"));
+        assert!(!apply_check_in(&conn, &mut c, &w, Some("large")).unwrap(), "두 번 붙지 않음");
+
+        set("all");
+        let mut c = base.clone();
+        assert!(apply_check_in(&conn, &mut c, &w, None).unwrap());
+        // 읽기 전용 팀원은 확인할 게 없다
+        let pm_agent = agent::ensure_pm(&conn).unwrap();
+        let mut c = run_config(&p, &pm_agent);
+        assert!(!apply_check_in(&conn, &mut c, &pm_agent, None).unwrap());
     }
 }

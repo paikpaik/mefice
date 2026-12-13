@@ -218,6 +218,15 @@ function ExecutionSection({ settings, onChange }: { settings: AppSettings; onCha
         <small className="muted">PM 호출도 포함됩니다. 변경은 다음 실행부터 적용됩니다.</small>
       </label>
       <label className="field inline">
+        <span>중간 확인</span>
+        <select value={settings.checkIn ?? "off"} onChange={(e) => update({ checkIn: e.target.value as AppSettings["checkIn"] })}>
+          <option value="off">끄기 (맡기면 바로 진행)</option>
+          <option value="large">큰 일만 (방향을 잡은 뒤 한 번 물어봐요)</option>
+          <option value="all">파일을 고치는 일 모두</option>
+        </select>
+        <small className="muted">팀원이 살펴보고 계획을 세운 뒤 “이렇게 진행해도 될까요?” 하고 한 번 물어요. 잘못된 방향으로 끝까지 가는 걸 막아요.</small>
+      </label>
+      <label className="field inline">
         <input
           type="checkbox"
           checked={settings.closeToTray}

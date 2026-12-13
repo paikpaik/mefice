@@ -380,11 +380,24 @@ impl<R: Runtime> Executor<R> {
                     Some(a) => claude_code::with_answers(&approval.tool_input, a),
                     None => approval.tool_input.clone(),
                 };
-                let perms = if decision == Decision::AllowSession {
+                let mut perms = if decision == Decision::AllowSession {
                     claude_code::session_permissions(&approval.suggestions)
                 } else {
                     vec![]
                 };
+                // 중간 확인(S3): 계획을 승인하면 팀원의 원래 권한으로 돌아가 진행한다
+                if approval.tool_name == "ExitPlanMode"
+                    && let Some(mode) = self
+                        .db()
+                        .conn()
+                        .ok()
+                        .and_then(|c| task::get_run(&c, approval.run_id).ok())
+                        .and_then(|r| r.config.check_in_from)
+                {
+                    perms.push(serde_json::json!({
+                        "type": "setMode", "mode": mode.as_cli(), "destination": "session"
+                    }));
+                }
                 claude_code::encode_allow(&approval.request_id, &input, &perms)
             }
         };
@@ -1333,6 +1346,70 @@ mod live_tests {
             let rl = usage::load_rate_limit(&conn).unwrap();
             println!("구독 한도: {rl:?}");
             assert!(rl.is_some_and(|s| s.observed_at > 0));
+        });
+    }
+
+    /// S3: 중간 확인 — 계획 모드로 시작해 계획(ExitPlanMode)을 승인받고, 원래 권한(편집 자동 허용)으로 진행한다
+    #[test]
+    #[ignore]
+    fn live_중간_확인() {
+        let (env, agent_id) = setup(PermissionMode::AcceptEdits);
+        tauri::async_runtime::block_on(async {
+            let run_id = {
+                let conn = env.handle.state::<Db>().inner().conn().unwrap();
+                let mut st = settings::load(&conn).unwrap();
+                st.check_in = "all".into();
+                settings::save(&conn, &st).unwrap();
+                let pid = settings::current_project_id(&conn).unwrap().unwrap();
+                let p = project::get(&conn, pid).unwrap().unwrap();
+                let a = agent::get(&conn, agent_id).unwrap();
+                let prompt = "notes.txt 파일을 만들고 내용은 hello 로 해.";
+                let t = task::create_task(&conn, p.id, a.id, prompt).unwrap();
+                let mut cfg = crate::pm::run_config(&p, &a);
+                assert!(crate::pm::apply_check_in(&conn, &mut cfg, &a, None).unwrap());
+                task::create_run(
+                    &conn,
+                    task::NewRun {
+                        task_id: t.id,
+                        agent_id: a.id,
+                        prompt,
+                        resume_session_id: None,
+                        config: &cfg,
+                        cwd: &p.path,
+                    },
+                )
+                .unwrap()
+                .id
+            };
+            env.exec.pump();
+
+            let deadline = Instant::now() + Duration::from_secs(240);
+            let mut asked = Vec::new();
+            let r = loop {
+                let r = run(&env, run_id);
+                if r.status.is_terminal() {
+                    break r;
+                }
+                let pending = task::pending_approvals(
+                    &env.handle.state::<Db>().inner().conn().unwrap(),
+                    run_id,
+                )
+                .unwrap();
+                for ap in pending {
+                    if ap.tool_name == "ExitPlanMode" {
+                        println!("계획: {}", ap.tool_input["plan"]);
+                    }
+                    asked.push(ap.tool_name.clone());
+                    env.exec.respond_approval(ap.id, true).unwrap();
+                }
+                assert!(Instant::now() < deadline, "시간 초과: {:?}", r.status);
+                tokio::time::sleep(Duration::from_millis(300)).await;
+            };
+            println!("승인 요청: {asked:?}");
+            assert_eq!(r.status, RunStatus::Succeeded, "{:?}", r.error);
+            assert_eq!(asked, vec!["ExitPlanMode"], "계획 확인 한 번뿐, 편집은 원래 권한대로 자동 허용");
+            let body = std::fs::read_to_string(env.proj.path().join("notes.txt")).unwrap();
+            assert!(body.contains("hello"));
         });
     }
 

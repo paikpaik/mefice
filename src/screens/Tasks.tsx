@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { RequestCard } from "../chat/RequestCards";
 import { listen } from "@tauri-apps/api/event";
 import {
   api,
@@ -331,7 +332,7 @@ function TaskDetailPanel({ taskId }: { taskId: number }) {
       {runId !== null && <RunUsagePanel taskId={taskId} runId={runId} />}
 
       {approvals.map((a) => (
-        <ApprovalCard key={a.id} approval={a} onError={setError} />
+        <RequestCard key={a.id} ap={a} onError={setError} />
       ))}
 
       {run?.error && <p className="error pre">{run.error}</p>}
@@ -489,37 +490,6 @@ const FILTERS: { id: string; label: string; match: (s: RunStatus | undefined) =>
   { id: "done", label: "완료", match: (s) => s === "succeeded" },
   { id: "failed", label: "실패·중단", match: (s) => s === "failed" || s === "cancelled" || s === "interrupted" },
 ];
-
-function ApprovalCard({ approval, onError }: { approval: Approval; onError: (m: string) => void }) {
-  const [busy, setBusy] = useState(false);
-  async function decide(allow: boolean) {
-    setBusy(true);
-    try {
-      await api.respondApproval(approval.id, allow);
-    } catch (e) {
-      onError(errorMessage(e));
-    } finally {
-      setBusy(false);
-    }
-  }
-  return (
-    <div className="approval">
-      <div>
-        <strong>승인 필요</strong> · <span className="mono">{approval.toolName}</span>
-        {approval.description && <span className="muted"> — {approval.description}</span>}
-      </div>
-      <pre className="mono">{JSON.stringify(approval.toolInput, null, 2)}</pre>
-      <div className="row">
-        <button className="primary" disabled={busy} onClick={() => decide(true)}>
-          허용
-        </button>
-        <button disabled={busy} onClick={() => decide(false)}>
-          거부
-        </button>
-      </div>
-    </div>
-  );
-}
 
 function RunActions({
   run,

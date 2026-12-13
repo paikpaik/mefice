@@ -40,6 +40,9 @@ pub struct RunConfig {
     /// 글자 단위 스트리밍 이벤트를 받는다 (`--include-partial-messages`)
     #[serde(default)]
     pub stream_partial: bool,
+    /// 중간 확인(S3): 계획 모드로 시작해 사장이 계획을 확인하면 이 권한으로 돌아간다
+    #[serde(default)]
+    pub check_in_from: Option<PermissionMode>,
 }
 
 /// 사용량. 런타임이 제공한 값만 채우고, 없으면 None (추정하지 않음).

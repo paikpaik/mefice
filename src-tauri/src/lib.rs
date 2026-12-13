@@ -171,7 +171,7 @@ mod restore_tests {
                 &settings::AppSettings {
                     max_concurrency: 4,
                     close_to_tray: false,
-                    dev_mode: false,
+                    dev_mode: false,                    check_in: "large".into(),
                 },
             )
             .unwrap();
@@ -236,6 +236,7 @@ mod restore_tests {
                 full_settings: false,
                 keep_alive: false,
                 stream_partial: false,
+                check_in_from: None,
             };
             let mk = |prompt: &str| {
                 let t = task::create_task(&conn, p.id, a.id, prompt).unwrap();
@@ -378,6 +379,7 @@ mod restore_tests {
             full_settings: false,
             keep_alive: false,
             stream_partial: false,
+            check_in_from: None,
         };
         let mk = |session: &str, pid: u32| {
             let t = task::create_task(&conn, p.id, a.id, "x").unwrap();

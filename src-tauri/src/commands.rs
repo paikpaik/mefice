@@ -173,6 +173,9 @@ pub async fn start_direct_task(
             task::set_isolation(&conn, task.id, task::ISOLATION_WORKTREE)?;
         }
         let task = task::get_task(&conn, task.id)?;
+        // 직접 맡긴 일은 규모를 모르므로 "모두" 설정일 때만 중간 확인
+        let mut cfg = pm::run_config(&project, &agent);
+        pm::apply_check_in(&conn, &mut cfg, &agent, None)?;
         task::create_run_with_role(
             &conn,
             task::NewRun {
@@ -180,7 +183,7 @@ pub async fn start_direct_task(
                 agent_id: agent.id,
                 prompt: &prompt,
                 resume_session_id: None,
-                config: &pm::run_config(&project, &agent),
+                config: &cfg,
                 cwd: &project.path,
             },
             agent.usage_role(),

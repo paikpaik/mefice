@@ -311,7 +311,7 @@ button.chip { cursor: pointer; }
 .field { display: flex; flex-direction: column; gap: 5px; margin-bottom: 14px; }
 .field > span:first-child { font-weight: 700; font-size: 13px; }
 .field.inline { flex-direction: row; align-items: center; gap: 10px; }
-.field.inline > span:first-child { font-weight: 500; font-size: 14px; }
+.field.inline > span:first-child { font-weight: 500; font-size: 14px; white-space: nowrap; }
 .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
 .form-grid.three { grid-template-columns: 1fr 1fr 1fr; }
 .settings { display: flex; flex-direction: column; gap: 16px; max-width: 880px; }

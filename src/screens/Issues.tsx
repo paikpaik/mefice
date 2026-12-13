@@ -315,10 +315,14 @@ function IssueCard({
             est && <span className="small muted">{est}</span>
           )}
         </span>
-        {working && (
-          <span className="small issue-working">
-            <span className="live-dot" aria-hidden /> 작업 중
-          </span>
+        {working && i.runStatus === "waiting_for_approval" ? (
+          <span className="badge warn">확인 기다림 · 눌러서 보기</span>
+        ) : (
+          working && (
+            <span className="small issue-working">
+              <span className="live-dot" aria-hidden /> 작업 중
+            </span>
+          )
         )}
         {failed && <span className="badge danger">막힘 · 눌러서 확인</span>}
         {i.status === "canceled" && <span className="badge">취소</span>}

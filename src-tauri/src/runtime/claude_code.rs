@@ -663,6 +663,7 @@ mod tests {
             full_settings: false,
             keep_alive: false,
             stream_partial: false,
+            check_in_from: None,
         };
         cfg.limits.max_turns = Some(7);
         cfg.limits.max_budget_usd = Some(0.5);
@@ -770,6 +771,7 @@ mod tests {
             full_settings: true,
             keep_alive: true,
             stream_partial: true,
+            check_in_from: None,
         };
         let args = |cfg: &RunConfig| -> Vec<String> {
             build_command(

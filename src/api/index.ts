@@ -7,6 +7,8 @@ export interface AppSettings {
   closeToTray: boolean;
   /** 개발자 모드: 원래 명령·세부 권한 표시 */
   devMode: boolean;
+  /** 중간 확인: off | large(큰 일만) | all(파일을 고치는 일 모두) */
+  checkIn: "off" | "large" | "all";
 }
 
 export interface GitInfo {

@@ -606,6 +606,7 @@ pub fn start(conn: &Connection, project: &Project, id: i64) -> AppResult<Issue> 
             format!("작업 방향:\n{}", i.approach)
         },
         done_criteria: i.done_criteria.clone(),
+        size: Some(i.size.clone()),
     };
     let prompt = pm::compose_worker_prompt(&spec);
     let t = task::create_issue_task(
@@ -624,6 +625,8 @@ pub fn start(conn: &Connection, project: &Project, id: i64) -> AppResult<Issue> 
         "UPDATE issues SET status = 'in_progress', task_id = ?1, started_at = ?2, updated_at = ?2 WHERE id = ?3",
         params![t.id, now, id],
     )?;
+    let mut cfg = pm::run_config(project, &worker);
+    pm::apply_check_in(conn, &mut cfg, &worker, Some(&i.size))?;
     task::create_run_with_role(
         conn,
         task::NewRun {
@@ -631,7 +634,7 @@ pub fn start(conn: &Connection, project: &Project, id: i64) -> AppResult<Issue> 
             agent_id: aid,
             prompt: &prompt,
             resume_session_id: None,
-            config: &pm::run_config(project, &worker),
+            config: &cfg,
             cwd: &project.path,
         },
         worker.usage_role(),

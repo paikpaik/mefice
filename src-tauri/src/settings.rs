@@ -19,6 +19,8 @@ pub struct AppSettings {
     pub close_to_tray: bool,
     /// 개발자 모드: 원래 명령·세부 권한 등 개발자용 정보를 보여준다 (기본은 쉬운 말)
     pub dev_mode: bool,
+    /// 중간 확인(S3): off | large(큰 일만) | all(쓰기 작업 전부). 팀원이 방향을 잡은 뒤 사장에게 한 번 묻는다
+    pub check_in: String,
 }
 
 impl Default for AppSettings {
@@ -27,12 +29,16 @@ impl Default for AppSettings {
             max_concurrency: 2,
             close_to_tray: true,
             dev_mode: false,
+            check_in: "off".into(),
         }
     }
 }
 
 impl AppSettings {
     pub fn validate(&self) -> AppResult<()> {
+        if !["off", "large", "all"].contains(&self.check_in.as_str()) {
+            return Err(AppError::InvalidInput("중간 확인 설정 값이 올바르지 않습니다".into()));
+        }
         if !(MIN_CONCURRENCY..=MAX_CONCURRENCY).contains(&self.max_concurrency) {
             return Err(AppError::InvalidInput(format!(
                 "동시 실행 상한은 {MIN_CONCURRENCY}~{MAX_CONCURRENCY} 사이여야 합니다"
@@ -137,7 +143,7 @@ mod tests {
         let s = AppSettings {
             max_concurrency: 3,
             close_to_tray: false,
-            dev_mode: false,
+            dev_mode: false,            check_in: "large".into(),
         };
         save(&conn, &s).unwrap();
         assert_eq!(load(&conn).unwrap(), s);

@@ -878,6 +878,7 @@ mod tests {
             full_settings: false,
             keep_alive: false,
             stream_partial: false,
+            check_in_from: None,
         };
         (p.id, a.id, cfg)
     }

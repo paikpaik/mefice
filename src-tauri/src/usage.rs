@@ -381,6 +381,7 @@ mod tests {
             full_settings: false,
             keep_alive: false,
             stream_partial: false,
+            check_in_from: None,
         };
         let t = task::create_task(conn, p.id, a.id, "x").unwrap();
         let mk = |resume| {
