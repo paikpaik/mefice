@@ -15,14 +15,15 @@ import {
 import { Character } from "../office/Character";
 import { DevModeContext } from "../plain";
 import { Modal, askConfirm } from "../components/Modal";
+import { DiffPanel } from "../components/DiffPanel";
 
 const SIZE_LABEL: Record<IssueSize, string> = { small: "작음", medium: "보통", large: "큼" };
 
 const COLUMNS: { status: IssueStatus; label: string; dev: string; hint: string }[] = [
   { status: "backlog", label: "대기", dev: "Backlog", hint: "정리해 둔 일. 골라서 시작해요" },
-  { status: "in_progress", label: "진행 중", dev: "In Progress", hint: "팀원이 작업 중" },
-  { status: "in_review", label: "확인 대기", dev: "In Review", hint: "작업 끝, 확인하고 적용하면 완료" },
-  { status: "done", label: "완료", dev: "Done", hint: "내 폴더에 적용됨" },
+  { status: "in_progress", label: "진행 중", dev: "In Progress", hint: "팀원이나 대화로 작업 중" },
+  { status: "in_review", label: "확인 대기", dev: "In Review", hint: "작업 끝. 확인하고 main에 병합하면 완료" },
+  { status: "done", label: "완료", dev: "Done", hint: "main에 병합하고 완료한 일" },
 ];
 
 const STATUS_LABEL: Record<IssueStatus, string> = {
@@ -62,7 +63,15 @@ const toInput = (i: Issue): IssueInput => ({
 });
 
 /** 이슈 보드 (S7): PM이 정리 → 대기 → 진행 중 → 확인 대기 → 완료 */
-export function Issues({ onOpenTask, onGoTeam }: { onOpenTask: (taskId: number) => void; onGoTeam: () => void }) {
+export function Issues({
+  onOpenTask,
+  onOpenChat,
+  onGoTeam,
+}: {
+  onOpenTask: (taskId: number) => void;
+  onOpenChat: (chatId: number) => void;
+  onGoTeam: () => void;
+}) {
   const dev = useContext(DevModeContext);
   const [board, setBoard] = useState<IssueBoard | null>(null);
   const [workers, setWorkers] = useState<Agent[]>([]);
@@ -114,6 +123,13 @@ export function Issues({ onOpenTask, onGoTeam }: { onOpenTask: (taskId: number) 
     setAsking(false);
   }
 
+  async function addDirect() {
+    if (!text.trim()) return;
+    await run(api.createIssue(text));
+    setText("");
+    setAsking(false);
+  }
+
   async function startPicked() {
     const ids = [...picked];
     try {
@@ -135,6 +151,7 @@ export function Issues({ onOpenTask, onGoTeam }: { onOpenTask: (taskId: number) 
   const byStatus = (s: IssueStatus) => board.issues.filter((i) => i.status === s);
   const canceled = byStatus("canceled");
   const selected = board.issues.find((i) => i.id === open) ?? null;
+  const merged = board.issues.filter((i) => i.mergedToMain);
 
   return (
     <div className="issues">
@@ -142,7 +159,7 @@ export function Issues({ onOpenTask, onGoTeam }: { onOpenTask: (taskId: number) 
         <div>
           <h2 className="display">이슈</h2>
           <p className="muted small">
-            할 일을 바로 시키지 않고 정리해 쌓아 둬요. PM이 내용·방향·규모·담당자·예상 시간을 정리하고, 시작은 원할 때 해요.
+            할 일을 이슈로 쌓아 두고 하나씩 진행해요. 이슈마다 따로 작업 공간(이슈 브랜치)에서 작업하고, 확인한 뒤 main에 병합하면 완료돼요.
           </p>
         </div>
         <button className="primary" onClick={() => setAsking(true)}>
@@ -156,15 +173,20 @@ export function Issues({ onOpenTask, onGoTeam }: { onOpenTask: (taskId: number) 
           onClose={() => setAsking(false)}
           footer={
             <>
-              <span className="muted small push-left">정리에는 PM 호출 한 번만 들어요. 등록해 둔 이슈는 시작 전까지 비용이 없어요.</span>
+              <span className="muted small push-left">바로 등록은 비용이 없고, PM 정리는 호출 한 번이 들어요.</span>
               <button onClick={() => setAsking(false)}>닫기</button>
-              <button className="primary" disabled={!text.trim()} onClick={ask}>
+              <button disabled={!text.trim()} onClick={ask}>
                 PM에게 정리 맡기기
+              </button>
+              <button className="primary" disabled={!text.trim()} onClick={addDirect}>
+                바로 등록
               </button>
             </>
           }
         >
-          <p className="muted small">대충 적어도 돼요. PM이 내용·작업 방향·규모·담당자·예상 시간을 정리해 초안으로 보여 드려요.</p>
+          <p className="muted small">
+            첫 줄은 제목, 나머지는 내용이 돼요. 대충 적었다면 PM에게 정리를 맡기면 작업 방향·규모·담당자·예상 시간까지 초안으로 보여 드려요.
+          </p>
           <textarea
             autoFocus
             rows={5}
@@ -173,7 +195,7 @@ export function Issues({ onOpenTask, onGoTeam }: { onOpenTask: (taskId: number) 
             placeholder={"무엇을 해야 하나요?\n예: 출시 전에 약관 페이지 만들고, 가격표 문구 다듬고, 문의 폼도 붙여야 해"}
             onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) ask();
+              if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) addDirect();
             }}
           />
         </Modal>
@@ -206,6 +228,20 @@ export function Issues({ onOpenTask, onGoTeam }: { onOpenTask: (taskId: number) 
       )}
 
       {error && <p className="error small pre">{error}</p>}
+
+      {merged.map((i) => (
+        <div key={i.id} className="issue-merged-ask">
+          <span>
+            <span className="issue-key mono">{i.key}</span> {i.title} — main에 병합됐어요. <strong>완료로 바꿀까요?</strong>
+          </span>
+          <button className="small-btn" onClick={() => setOpen(i.id)}>
+            자세히
+          </button>
+          <button className="primary small-btn" onClick={() => run(api.setIssueStatus(i.id, "done"))}>
+            완료로 바꾸기
+          </button>
+        </div>
+      ))}
 
       <div className="kanban">
         {COLUMNS.map((c) => {
@@ -263,6 +299,7 @@ export function Issues({ onOpenTask, onGoTeam }: { onOpenTask: (taskId: number) 
           dev={dev}
           run={run}
           onOpenTask={onOpenTask}
+          onOpenChat={onOpenChat}
           onGoTeam={onGoTeam}
           onClose={() => setOpen(null)}
         />
@@ -303,7 +340,8 @@ function IssueCard({
   const est = fmtEstimate(i);
   const actual = fmtActual(i.actualMs);
   const failed = i.status === "in_progress" && (i.runStatus === "failed" || i.runStatus === "interrupted" || i.runStatus === "cancelled");
-  const working = i.status === "in_progress" && !!i.runStatus && !isTerminal(i.runStatus);
+  // 대화가 다음 말을 기다리는 중(waiting_for_input)이면 일하는 중이 아니다
+  const working = i.status === "in_progress" && !!i.runStatus && !isTerminal(i.runStatus) && i.runStatus !== "waiting_for_input";
   return (
     <div className={`issue-card ${picked ? "picked" : ""} ${i.status === "canceled" ? "canceled" : ""}`}>
       <button className="issue-card-main" onClick={onOpen}>
@@ -331,6 +369,8 @@ function IssueCard({
           )
         )}
         {failed && <span className="badge danger">막힘 · 눌러서 확인</span>}
+        {i.mergedToMain && <span className="badge ok">main에 병합됨 · 완료할까요?</span>}
+        {i.status === "in_progress" && i.taskMode === "chat" && !working && <span className="small muted">대화로 작업 중</span>}
         {i.status === "canceled" && <span className="badge">취소</span>}
         {dev && i.branch && <span className="mono small muted ellipsis">{i.branch}</span>}
       </button>
@@ -509,6 +549,7 @@ function IssueDetail({
   dev,
   run,
   onOpenTask,
+  onOpenChat,
   onGoTeam,
   onClose,
 }: {
@@ -517,11 +558,15 @@ function IssueDetail({
   dev: boolean;
   run: (p: Promise<unknown>) => Promise<unknown>;
   onOpenTask: (id: number) => void;
+  onOpenChat: (id: number) => void;
   onGoTeam: () => void;
   onClose: () => void;
 }) {
   const [editing, setEditing] = useState(false);
-  const busy = !!i.runStatus && !isTerminal(i.runStatus) && i.status === "in_progress";
+  const [reviewing, setReviewing] = useState(false);
+  const chat = i.taskMode === "chat";
+  // 대화가 다음 말을 기다리는 중이면 바쁘지 않다
+  const busy = !!i.runStatus && !isTerminal(i.runStatus) && i.runStatus !== "waiting_for_input" && i.status === "in_progress";
   const est = fmtEstimate(i);
   const actual = fmtActual(i.actualMs);
   const act = (p: Promise<unknown>, close = false) => run(p).then(() => close && onClose());
@@ -544,12 +589,32 @@ function IssueDetail({
             취소
           </button>
           <button onClick={() => setEditing(true)}>고치기</button>
-          <button className="primary" disabled={!i.agentId} onClick={() => act(api.startIssues([i.id]), true)}>
-            {i.agentId ? `${i.agentName}에게 시작` : "담당자를 정하면 시작할 수 있어요"}
+          {i.agentId && <button onClick={() => act(api.startIssues([i.id]), true)}>{i.agentName}에게 맡기기</button>}
+          <button
+            className="primary"
+            title="이슈 브랜치의 따로 작업 공간에서 대화하며 직접 작업해요"
+            onClick={() => run(api.startIssueChat(i.id).then(onOpenChat))}
+          >
+            대화로 작업하기
           </button>
         </>
       )}
-      {i.status === "in_progress" && (
+      {i.status === "in_progress" && chat && (
+        <>
+          <button className="push-left" onClick={() => onOpenChat(i.taskId!)}>
+            대화 열기
+          </button>
+          <button
+            className="primary"
+            disabled={busy}
+            title={busy ? "답이 끝난 뒤 누를 수 있어요" : undefined}
+            onClick={() => act(api.submitIssueReview(i.id))}
+          >
+            작업 끝 → 확인 대기로
+          </button>
+        </>
+      )}
+      {i.status === "in_progress" && !chat && (
         <>
           {!busy && (
             <button className="push-left" onClick={() => act(api.setIssueStatus(i.id, "backlog"), true)}>
@@ -561,6 +626,7 @@ function IssueDetail({
       )}
       {i.status === "in_review" && (
         <>
+          {chat && <button onClick={() => onOpenChat(i.taskId!)}>대화 열기</button>}
           <button
             className="ghost push-left"
             onClick={() =>
@@ -571,11 +637,27 @@ function IssueDetail({
           >
             결과 버리고 대기로
           </button>
-          <button onClick={() => act(api.setIssueStatus(i.id, "done"), true)}>적용 없이 완료</button>
-          {i.taskId && (
-            <button className="primary" onClick={() => onOpenTask(i.taskId!)}>
-              확인하고 적용
+          {i.mergedToMain ? (
+            <button className="primary" onClick={() => act(api.setIssueStatus(i.id, "done"), true)}>
+              완료로 바꾸기
             </button>
+          ) : (
+            <>
+              <button onClick={() => act(api.setIssueStatus(i.id, "done"), true)}>적용 없이 완료</button>
+              {i.taskId && (
+                <button
+                  className="primary"
+                  onClick={() =>
+                    chat
+                      ? // 대화 뒤에 더 바뀐 것까지 브랜치에 고정한 뒤 바뀐 내용을 보여 준다
+                        run(api.submitIssueReview(i.id).then(() => setReviewing(true)))
+                      : onOpenTask(i.taskId!)
+                  }
+                >
+                  확인하고 적용
+                </button>
+              )}
+            </>
           )}
         </>
       )}
@@ -594,7 +676,7 @@ function IssueDetail({
 
   return (
     <Modal
-      size="md"
+      size={reviewing ? "xl" : "md"}
       onClose={onClose}
       title={
         <>
@@ -622,6 +704,11 @@ function IssueDetail({
         ) : (
           <>
             <h2>{i.title}</h2>
+            {i.mergedToMain && (
+              <p className="issue-merged-ask">
+                main에 병합됐어요. <strong>완료로 바꿀까요?</strong>
+              </p>
+            )}
             <div className="issue-who">
               <Face issue={i} size={30} />
               <div>
@@ -664,6 +751,12 @@ function IssueDetail({
                 </>
               )}
             </dl>
+            {reviewing && i.taskId && (
+              <section className="issue-review">
+                <h3 className="block-title">바뀐 내용</h3>
+                <DiffPanel taskId={i.taskId} onChanged={() => run(Promise.resolve())} />
+              </section>
+            )}
           </>
         )}
 

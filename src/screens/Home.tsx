@@ -191,6 +191,9 @@ export function Home({ onOpen, onTeam }: { onOpen: (v: WorkView) => void; onTeam
           작은 일은 바로 끝내고, 큰 일이면 팀에게 넘기자고 알려 드려요.{" "}
           <button className="link" onClick={() => onOpen({ kind: "goal", id: null })}>
             처음부터 팀에게 맡기기 →
+          </button>{" "}
+          <button className="link" onClick={() => onOpen({ kind: "issues", id: null })}>
+            이슈로 등록하고 브랜치에서 작업 →
           </button>
         </p>
       </section>

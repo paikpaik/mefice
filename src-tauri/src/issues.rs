@@ -1,8 +1,12 @@
 //! 이슈 보드 (S7): 일을 바로 시키지 않고 이슈(TSK-1)로 정리해 쌓아 두고, 나중에 골라서 시작한다.
 //!
 //! - 등록: 사장이 대충 적으면 PM이 한 번 호출로 초안을 만든다(읽기 전용, 실행 없음). 사장이 고쳐서 등록하면 대기.
-//! - 상태: draft → backlog → in_progress → in_review(작업 끝, 적용 전) → done | canceled
+//!   PM 없이 적은 그대로 바로 등록할 수도 있다(첫 줄 = 제목).
+//! - 시작: 담당 팀원에게 맡기거나, 사장이 이슈 브랜치에서 대화하며 직접 작업한다.
+//! - 상태: draft → backlog → in_progress → in_review(작업 끝, 확인 대기) → done | canceled
 //! - 진행 상태는 연결된 작업의 실행·적용 상태에서 읽을 때 맞춘다(sync). 이벤트에 끼어들지 않아 앱이 꺼졌다 켜져도 어긋나지 않는다.
+//!   대화 작업은 사장이 "작업 끝"을 눌러야 확인 대기가 된다.
+//! - 완료: 작업이 기본 브랜치(main)에 병합되면 "완료로 바꿀까요?"라고 묻고, 사장이 정한다(자동으로 완료하지 않음).
 //! - 브랜치: 이슈로 시작한 작업은 `mefice/TSK-1`.
 //! - 예상 시간 보정: 완료된 이슈의 예상 vs 실제 시간을 다음 정리 때 PM에게 짧게 넘긴다.
 
@@ -98,6 +102,10 @@ pub struct Issue {
     pub run_status: Option<String>,
     /// 실제 작업 시간 (실행 시작~끝 합)
     pub actual_ms: Option<i64>,
+    /// 연결된 작업의 방식 (`chat`이면 사장이 대화로 작업)
+    pub task_mode: Option<String>,
+    /// 진행 중·확인 대기인데 작업이 기본 브랜치(main)에 병합됨 → 완료로 바꿀지 묻는다
+    pub merged_to_main: bool,
 }
 
 /// 사장이 고치는 항목 (초안·대기 이슈만)
@@ -185,6 +193,8 @@ fn issue_from_row(r: &Row) -> rusqlite::Result<Issue> {
         branch: None,
         run_status: None,
         actual_ms: None,
+        task_mode: None,
+        merged_to_main: false,
     })
 }
 
@@ -212,8 +222,51 @@ fn enrich(conn: &Connection, prefix: &str, mut i: Issue) -> AppResult<Issue> {
         i.branch = crate::workspace::get(conn, tid)?.map(|w| w.branch);
         let ms = work_ms(conn, tid)?;
         i.actual_ms = (ms > 0).then_some(ms);
+        i.task_mode = Some(task::get_task(conn, tid)?.mode);
+    }
+    if i.status == "in_progress" || i.status == "in_review" {
+        i.merged_to_main = merged_to_main(conn, &i)?;
     }
     Ok(i)
+}
+
+/// 이슈 작업이 기본 브랜치(main)에 들어갔는지.
+/// 작업 브랜치의 결과가 main에 있거나, main에 `[TSK-1]`로 시작하는 커밋이 있으면 (Mefice 밖에서 작업·병합한 경우)
+fn merged_to_main(conn: &Connection, i: &Issue) -> AppResult<bool> {
+    let Some(key) = &i.key else {
+        return Ok(false);
+    };
+    let Some(p) = crate::project::get(conn, i.project_id)? else {
+        return Ok(false);
+    };
+    let repo = std::path::Path::new(&p.path);
+    let Some(main) = crate::git::main_branch(repo) else {
+        return Ok(false);
+    };
+    if let Some(tid) = i.task_id
+        && let Some(ws) = crate::workspace::get(conn, tid)?
+        && let Some(head) = &ws.head_commit
+        && *head != ws.base_commit
+        && crate::git::is_ancestor(repo, head, &main)
+    {
+        return Ok(true);
+    }
+    let tag = format!("[{key}]");
+    Ok(crate::git::recent_subjects(repo, &main, 300)
+        .iter()
+        .any(|s| s.starts_with(&tag)))
+}
+
+/// 이 작업(대화 등)으로 진행 중인 이슈
+pub fn for_task(conn: &Connection, task_id: i64) -> AppResult<Option<Issue>> {
+    let id: Option<i64> = conn
+        .query_row(
+            "SELECT id FROM issues WHERE task_id = ?1",
+            [task_id],
+            |r| r.get(0),
+        )
+        .optional()?;
+    id.map(|id| get(conn, id)).transpose()
 }
 
 pub fn get(conn: &Connection, id: i64) -> AppResult<Issue> {
@@ -397,7 +450,8 @@ fn run_active(run: Option<&Run>) -> bool {
 }
 
 /// 진행 중·확인 대기 이슈를 연결된 작업 상태에 맞춘다
-/// - 적용(병합)됨 → 완료, 버려짐 → 대기(다시 시작 가능)
+/// - 적용(병합)됨 → 확인 대기 (완료는 main 병합을 확인한 뒤 사장이 정한다), 버려짐 → 대기(다시 시작 가능)
+/// - 대화 작업: 사장이 "작업 끝"을 눌러 확인 대기로 넘긴다 (실행 상태로 바꾸지 않음)
 /// - 실행 성공: 따로 작업이면 확인 대기, 바로 반영이면 완료
 /// - 그 외(실행 중·실패·중단) → 진행 중 (실패는 실행 상태로 보여 준다)
 pub fn sync(conn: &Connection, project_id: i64) -> AppResult<()> {
@@ -412,9 +466,11 @@ pub fn sync(conn: &Connection, project_id: i64) -> AppResult<()> {
         let t = task::get_task(conn, tid)?;
         let run = task::latest_run(conn, tid)?;
         let next = if t.integration == "merged" {
-            "done"
+            "in_review"
         } else if t.integration == "discarded" {
             "backlog"
+        } else if t.mode == crate::chat::MODE_CHAT {
+            status.as_str()
         } else if !run_active(run.as_ref())
             && run
                 .as_ref()
@@ -559,6 +615,27 @@ pub fn register(conn: &Connection, ids: &[i64]) -> AppResult<Vec<Issue>> {
     Ok(out)
 }
 
+/// PM 정리 없이 적은 그대로 대기로 등록한다 (첫 줄 = 제목, 나머지 = 내용). 모델 호출 없음
+pub fn create_direct(conn: &Connection, project_id: i64, text: &str) -> AppResult<Issue> {
+    let mut lines = text.trim().lines();
+    let title = lines.next().unwrap_or("").trim();
+    if title.is_empty() {
+        return Err(AppError::InvalidInput(
+            "무엇을 해야 하는지 적어 주세요".into(),
+        ));
+    }
+    let body = lines.collect::<Vec<_>>().join("\n");
+    let now = now_ms();
+    conn.execute(
+        "INSERT INTO issues (project_id, title, body, status, created_at, updated_at)
+         VALUES (?1, ?2, ?3, 'draft', ?4, ?4)",
+        params![project_id, title, body.trim(), now],
+    )?;
+    register(conn, &[conn.last_insert_rowid()])?
+        .pop()
+        .ok_or_else(|| AppError::Internal("이슈를 등록하지 못했어요".into()))
+}
+
 /// 초안·대기 이슈를 지운다 (시작한 이슈는 취소로)
 pub fn delete(conn: &Connection, id: i64) -> AppResult<()> {
     let i = get(conn, id)?;
@@ -642,6 +719,76 @@ pub fn start(conn: &Connection, project: &Project, id: i64) -> AppResult<Issue> 
     get(conn, id)
 }
 
+/// 대기 이슈를 사장이 대화로 직접 작업한다. Git 격리가 되면 이슈 브랜치(`mefice/TSK-1`)의 따로 작업 공간에서.
+/// 첫 메시지는 이슈 내용이다. 대화 id를 돌려준다.
+pub fn start_chat(conn: &Connection, project: &Project, id: i64) -> AppResult<i64> {
+    let i = get(conn, id)?;
+    if i.status != "backlog" {
+        return Err(AppError::InvalidInput(
+            "대기 중인 이슈만 시작할 수 있어요".into(),
+        ));
+    }
+    let key = i.key.clone().unwrap_or_default();
+    let mut prompt = format!("[{key}] {}", i.title);
+    for (label, text) in [
+        ("", &i.body),
+        ("작업 방향:\n", &i.approach),
+        ("완료 조건:\n", &i.done_criteria),
+    ] {
+        if !text.trim().is_empty() {
+            prompt.push_str(&format!("\n\n{label}{}", text.trim()));
+        }
+    }
+    let isolate = crate::git::can_isolate(std::path::Path::new(&project.path));
+    let opts = crate::chat::ChatOptions {
+        for_issue: true,
+        // 따로 작업 공간이라 내 폴더는 그대로다: 파일 수정은 묻지 않고, 명령 실행만 확인한다
+        permission_mode: if isolate {
+            agent::PermissionMode::AcceptEdits
+        } else {
+            agent::PermissionMode::Default
+        },
+        ..Default::default()
+    };
+    let (t, _) = crate::chat::start(conn, project, &prompt, &opts, &[])?;
+    if isolate {
+        task::set_isolation(conn, t.id, task::ISOLATION_WORKTREE)?;
+    }
+    // 실행이 시작되기 전에 연결해야 작업 공간 브랜치가 이슈 번호를 따른다
+    let now = now_ms();
+    conn.execute(
+        "UPDATE issues SET status = 'in_progress', task_id = ?1, started_at = ?2, updated_at = ?2 WHERE id = ?3",
+        params![t.id, now, id],
+    )?;
+    Ok(t.id)
+}
+
+/// 대화로 작업하던 이슈를 확인 대기로 넘긴다 ("작업 끝"). 확인 대기에서 다시 누르면 그 뒤 변경까지 다시 고정한다.
+/// 쉬고 있는 대화 프로세스가 있으면 그 Run id를 돌려준다: 닫아야 변경이 브랜치에 고정되고(스냅샷) 적용할 수 있다.
+pub fn submit_review(conn: &Connection, id: i64) -> AppResult<(Issue, Option<i64>)> {
+    let i = get(conn, id)?;
+    if i.status != "in_progress" && i.status != "in_review" {
+        return Err(AppError::InvalidInput(
+            "진행 중인 이슈만 확인 대기로 넘길 수 있어요".into(),
+        ));
+    }
+    let tid = i
+        .task_id
+        .ok_or_else(|| AppError::InvalidInput("연결된 작업이 없어요".into()))?;
+    let run = task::latest_run(conn, tid)?;
+    let idle = match &run {
+        Some(r) if r.status == RunStatus::WaitingForInput => Some(r.id),
+        Some(r) if !r.status.is_terminal() => {
+            return Err(AppError::InvalidInput(
+                "아직 답하는 중이에요. 답이 끝난 뒤 눌러 주세요".into(),
+            ));
+        }
+        _ => None,
+    };
+    set_status_raw(conn, id, "in_review")?;
+    Ok((get(conn, id)?, idle))
+}
+
 /// 사장이 직접 바꾸는 상태: 완료 표시, 대기로 되돌리기, 취소
 pub fn set_status(conn: &Connection, id: i64, status: &str) -> AppResult<Issue> {
     let i = get(conn, id)?;
@@ -649,7 +796,14 @@ pub fn set_status(conn: &Connection, id: i64, status: &str) -> AppResult<Issue> 
         Some(t) => task::latest_run(conn, t)?,
         None => None,
     };
-    if run_active(run.as_ref()) && status != "in_progress" {
+    // 완료 표시는 작업 공간을 건드리지 않으므로 쉬고 있는 대화(입력 대기)는 막지 않는다
+    let blocking = match status {
+        "done" => run
+            .as_ref()
+            .is_some_and(|r| !r.status.is_terminal() && r.status != RunStatus::WaitingForInput),
+        _ => run_active(run.as_ref()),
+    };
+    if blocking && status != "in_progress" {
         return Err(AppError::InvalidInput(
             "팀원이 작업 중이에요. 먼저 중단해 주세요".into(),
         ));
@@ -841,7 +995,103 @@ mod tests {
         assert_eq!(get(&conn, id).unwrap().status, "in_review");
         task::set_integration(&conn, tid, "merged").unwrap();
         sync(&conn, p.id).unwrap();
-        assert_eq!(get(&conn, id).unwrap().status, "done");
+        assert_eq!(
+            get(&conn, id).unwrap().status,
+            "in_review",
+            "적용해도 완료는 사장이 정한다"
+        );
+        assert_eq!(set_status(&conn, id, "done").unwrap().status, "done");
+    }
+
+    #[test]
+    fn 바로_등록은_첫_줄이_제목() {
+        let db = Db::open_in_memory().unwrap();
+        let conn = db.conn().unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let p = crate::project::upsert(&conn, dir.path()).unwrap();
+        assert!(create_direct(&conn, p.id, "  \n ").is_err());
+        let a = create_direct(&conn, p.id, " 로그인 고치기 \n비밀번호 틀리면 멈춤\n두 번째 줄").unwrap();
+        assert_eq!(
+            (a.key.as_deref(), a.title.as_str(), a.status.as_str()),
+            (Some("TSK-1"), "로그인 고치기", "backlog")
+        );
+        assert_eq!(a.body, "비밀번호 틀리면 멈춤\n두 번째 줄");
+        let b = create_direct(&conn, p.id, "제목만").unwrap();
+        assert_eq!((b.key.as_deref(), b.body.as_str()), (Some("TSK-2"), ""));
+        assert!(
+            task::list_tasks(&conn, p.id).unwrap().is_empty(),
+            "모델 호출(실행) 없음"
+        );
+    }
+
+    #[test]
+    fn 대화_작업은_이슈_브랜치에서_하고_작업_끝을_눌러야_확인_대기() {
+        let db = Db::open_in_memory().unwrap();
+        let conn = db.conn().unwrap();
+        let repo = crate::git::test_repo::init();
+        let p = crate::project::upsert(&conn, repo.path()).unwrap();
+        let i = create_direct(&conn, p.id, "약관 페이지\n법률 문구 정리").unwrap();
+
+        let chat_id = start_chat(&conn, &p, i.id).unwrap();
+        let t = task::get_task(&conn, chat_id).unwrap();
+        assert_eq!(t.mode, crate::chat::MODE_CHAT);
+        assert_eq!(t.isolation, task::ISOLATION_WORKTREE);
+        assert_eq!(
+            branch_for_task(&conn, chat_id).unwrap().as_deref(),
+            Some("mefice/TSK-1")
+        );
+        let run = task::latest_run(&conn, chat_id).unwrap().unwrap();
+        assert!(run.prompt.starts_with("[TSK-1] 약관 페이지") && run.prompt.contains("법률 문구 정리"));
+        assert_eq!(run.config.permission_mode, agent::PermissionMode::AcceptEdits);
+        assert!(!run.config.system_append.contains(crate::chat::HANDOFF_MARK));
+        let linked = crate::chat::detail(&conn, chat_id).unwrap().issue.unwrap();
+        assert_eq!((linked.id, linked.status.as_str()), (i.id, "in_progress"));
+        assert!(start_chat(&conn, &p, i.id).is_err(), "이미 시작한 이슈");
+
+        // 답하는 중에는 넘길 수 없다
+        task::set_run_status(&conn, run.id, RunStatus::Running).unwrap();
+        assert!(submit_review(&conn, i.id).is_err());
+
+        // 대화가 쉬고 있어도(입력 대기) 실행 상태로는 확인 대기가 되지 않는다
+        task::set_run_status(&conn, run.id, RunStatus::WaitingForInput).unwrap();
+        sync(&conn, p.id).unwrap();
+        assert_eq!(get(&conn, i.id).unwrap().status, "in_progress");
+
+        // 작업 끝 → 확인 대기, 쉬는 프로세스는 닫도록 알려 준다
+        let (rev, idle) = submit_review(&conn, i.id).unwrap();
+        assert_eq!((rev.status.as_str(), idle), ("in_review", Some(run.id)));
+        task::finish_run(&conn, run.id, RunStatus::Succeeded, Some(0), None).unwrap();
+        sync(&conn, p.id).unwrap();
+        assert_eq!(get(&conn, i.id).unwrap().status, "in_review");
+        assert!(!get(&conn, i.id).unwrap().merged_to_main);
+    }
+
+    #[test]
+    fn main에_이슈_커밋이_들어가면_완료를_묻는다() {
+        let db = Db::open_in_memory().unwrap();
+        let conn = db.conn().unwrap();
+        let repo = crate::git::test_repo::init();
+        let p = crate::project::upsert(&conn, repo.path()).unwrap();
+        let i = create_direct(&conn, p.id, "시작 가이드 다시 보기").unwrap();
+        conn.execute(
+            "UPDATE issues SET status = 'in_review' WHERE id = ?1",
+            [i.id],
+        )
+        .unwrap();
+        assert!(!get(&conn, i.id).unwrap().merged_to_main);
+
+        // 다른 이슈 번호(TSK-10)는 TSK-1로 보지 않는다
+        std::fs::write(repo.path().join("c.txt"), "c\n").unwrap();
+        crate::git::snapshot_commit(repo.path(), "[TSK-10] - 다른 일").unwrap();
+        assert!(!get(&conn, i.id).unwrap().merged_to_main);
+
+        std::fs::write(repo.path().join("d.txt"), "d\n").unwrap();
+        crate::git::snapshot_commit(repo.path(), "[TSK-1] - 시작 가이드 다시 보기").unwrap();
+        let after = get(&conn, i.id).unwrap();
+        assert!(after.merged_to_main, "Mefice 밖에서 병합해도 알아챈다");
+        assert_eq!(after.status, "in_review", "묻기만 하고 바꾸지 않는다");
+        assert_eq!(set_status(&conn, i.id, "done").unwrap().status, "done");
+        assert!(!get(&conn, i.id).unwrap().merged_to_main, "완료된 이슈는 묻지 않는다");
     }
 
     #[test]

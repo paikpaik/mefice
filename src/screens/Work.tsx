@@ -52,7 +52,12 @@ export function Work({ initial, canIsolate, onGoTeam }: Props) {
           />
         )}
         {view.kind === "issues" && (
-          <Issues key={view.nonce} onOpenTask={(id) => open({ kind: "task", id })} onGoTeam={onGoTeam} />
+          <Issues
+            key={view.nonce}
+            onOpenTask={(id) => open({ kind: "task", id })}
+            onOpenChat={(id) => open({ kind: "chat", id })}
+            onGoTeam={onGoTeam}
+          />
         )}
         {view.kind === "goal" && (
           <PmChat

@@ -185,6 +185,8 @@ export interface ChatOptions {
   model: string | null;
   /** 읽기만: 파일 읽기·찾기 도구만 (허락 요청 없이 끝남, 시작 가이드 예시용) */
   readOnly?: boolean;
+  /** 이슈를 맡아 이슈 브랜치에서 하는 대화 (팀에게 넘기자고 제안하지 않음) */
+  forIssue?: boolean;
 }
 
 export const defaultChatOptions = (): ChatOptions => ({ economy: false, permissionMode: "default", model: null });
@@ -204,6 +206,8 @@ export interface ChatDetail {
   run: Run | null;
   events: StoredEvent[];
   pending: Approval[];
+  /** 이슈로 시작한 대화면 그 이슈 */
+  issue: Issue | null;
 }
 
 /** 메시지 첨부 이미지 (base64) */
@@ -432,6 +436,10 @@ export interface Issue {
   branch: string | null;
   runStatus: RunStatus | null;
   actualMs: number | null;
+  /** 연결된 작업 방식 ("chat"이면 사장이 대화로 작업) */
+  taskMode: string | null;
+  /** 진행 중·확인 대기인데 main에 병합됨 → 완료로 바꿀지 묻는다 */
+  mergedToMain: boolean;
 }
 
 export type IssueInput = Pick<
@@ -820,6 +828,12 @@ export const api = {
   requestIssueDrafts: (text: string) => invoke<number>("request_issue_drafts", { text }),
   updateIssue: (id: number, input: IssueInput) => invoke<Issue>("update_issue", { id, input }),
   registerIssues: (ids: number[]) => invoke<Issue[]>("register_issues", { ids }),
+  /** PM 정리 없이 바로 등록 (첫 줄 = 제목) */
+  createIssue: (text: string) => invoke<Issue>("create_issue", { text }),
+  /** 대기 이슈를 대화로 작업 (이슈 브랜치에서). 대화 id */
+  startIssueChat: (id: number) => invoke<number>("start_issue_chat", { id }),
+  /** 대화로 작업한 이슈를 확인 대기로 */
+  submitIssueReview: (id: number) => invoke<Issue>("submit_issue_review", { id }),
   deleteIssue: (id: number) => invoke<void>("delete_issue", { id }),
   /** 실패한 이슈의 사유 목록을 돌려준다 (나머지는 시작됨) */
   startIssues: (ids: number[]) => invoke<string[]>("start_issues", { ids }),
