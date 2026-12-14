@@ -1,0 +1,15 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "identifier": "dev.mefice.app.dev",
+  "app": {
+    "windows": [
+      {
+        "title": "Mefice (개발)",
+        "width": 1280,
+        "height": 800,
+        "minWidth": 960,
+        "minHeight": 600
+      }
+    ]
+  }
+}

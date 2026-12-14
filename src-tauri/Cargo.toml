@@ -3,6 +3,7 @@ name = "mefice"
 version = "0.1.0"
 description = "Mefice (미피스) — 로컬 AI 개발팀 데스크톱 앱"
 authors = []
+license = "MIT"
 edition = "2024"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html

@@ -53,6 +53,33 @@ pub(crate) fn recover_on_startup(conn: &rusqlite::Connection) -> error::AppResul
     Ok(())
 }
 
+/// 개발용 데이터 폴더: 이름 끝에 `.dev`를 붙인다.
+/// `pnpm dev:app`(식별자가 이미 `.dev`)이든 그냥 `pnpm tauri dev`든 같은 폴더가 되게, 이미 붙어 있으면 그대로 둔다.
+fn dev_data_dir(base: std::path::PathBuf) -> std::path::PathBuf {
+    match base.file_name().and_then(|n| n.to_str()) {
+        Some(name) if !name.ends_with(".dev") => base.with_file_name(format!("{name}.dev")),
+        _ => base,
+    }
+}
+
+#[cfg(test)]
+mod data_dir_tests {
+    use super::dev_data_dir;
+    use std::path::PathBuf;
+
+    #[test]
+    fn 개발_데이터_폴더는_설치한_앱과_나뉜다() {
+        let base = PathBuf::from("/Users/a/Library/Application Support/dev.mefice.app");
+        assert_eq!(
+            dev_data_dir(base),
+            PathBuf::from("/Users/a/Library/Application Support/dev.mefice.app.dev")
+        );
+        // 개발용 설정으로 식별자가 이미 .dev 이면 두 번 붙이지 않는다
+        let already = PathBuf::from("/x/dev.mefice.app.dev");
+        assert_eq!(dev_data_dir(already.clone()), already);
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -62,7 +89,9 @@ pub fn run() {
         .plugin(tauri_plugin_process::init())
         .setup(|app| {
             // macOS: ~/Library/Application Support/dev.mefice.app/mefice.db
-            let data_dir = app.path().app_data_dir()?;
+            // 개발 빌드는 dev.mefice.app.dev 를 써서, 설치한 앱과 동시에 켜도 서로 건드리지 않는다
+            let base = app.path().app_data_dir()?;
+            let data_dir = if cfg!(debug_assertions) { dev_data_dir(base) } else { base };
             let db = db::Db::open(&data_dir.join("mefice.db"))?;
             recover_on_startup(&*db.conn()?)?;
             app.manage(db);

@@ -29,6 +29,10 @@
 ## 알아 둘 것
 
 - **아직 Apple 공증 전**입니다 (ad-hoc 서명). Apple Developer 계정(연 $99)이 생기면 `bundle.macOS.signingIdentity`를 인증서 이름으로 바꾸고, 빌드할 때 `APPLE_ID` · `APPLE_PASSWORD`(앱 암호) · `APPLE_TEAM_ID`를 지정하면 공증까지 자동으로 됩니다. 그러면 2번 안내가 필요 없어집니다.
-- 개발 모드(`pnpm tauri dev`)와 설치한 앱은 **같은 데이터**(`~/Library/Application Support/dev.mefice.app`)를 씁니다. 둘을 동시에 켜지 마세요. 나중에 켠 쪽이 진행 중이던 작업을 "중단됨"으로 정리합니다.
+- 개발 모드와 설치한 앱은 **데이터를 따로** 씁니다. 그래서 설치한 Mefice로 이 저장소를 개발하면서 개발 모드를 함께 켜 둬도 됩니다.
+  - 설치한 앱: `~/Library/Application Support/dev.mefice.app`
+  - 개발 모드: `~/Library/Application Support/dev.mefice.app.dev`
+  - 개발 모드는 **`pnpm dev:app`**으로 켭니다. 식별자도 `dev.mefice.app.dev`로 바뀌어서 화면 설정(테마, 시작 가이드 같은 브라우저 저장소)까지 나뉘고, 창 제목이 "Mefice (개발)"이 됩니다.
+  - 그냥 `pnpm tauri dev`로 켜도 DB와 작업 공간은 개발용 폴더를 씁니다(디버그 빌드에서 자동). 다만 화면 설정은 설치한 앱과 같이 씁니다.
 - dmg 창 꾸미기(Finder 배치)는 자주 "리소스 사용 중"으로 실패해서 스크립트에서 건너뜁니다 (`CI=true`). 설치에는 영향이 없습니다.
 - 아이콘 원본: `assets/icon.svg` → `assets/icon.png`(1024px) → `pnpm tauri icon assets/icon.png`.
