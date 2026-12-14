@@ -502,6 +502,8 @@ button.chip { cursor: pointer; }
 .start-guide-head { display: flex; align-items: center; gap: 10px; }
 .start-guide-head strong { font-weight: 900; letter-spacing: -0.02em; white-space: nowrap; }
 .start-guide-head .link { margin-left: auto; white-space: nowrap; }
+/* 닫힌 가이드 다시 열기: 홈 맨 위 오른쪽에 한 줄만, 아래 카드와 간격을 좁힌다 */
+.start-guide-reopen { align-self: flex-end; margin-bottom: -16px; }
 .start-guide-bar { flex: 1; max-width: 220px; height: 8px; border-radius: 999px; background: var(--sunken); overflow: hidden; border: 1.5px solid var(--edge); }
 .start-guide-bar span { display: block; height: 100%; background: var(--brand); transition: width 0.3s ease; }
 .start-steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
