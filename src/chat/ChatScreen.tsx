@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { DevModeContext } from "../plain";
 import { askConfirm } from "../components/Modal";
 import { listen } from "@tauri-apps/api/event";
 import {
@@ -10,6 +11,7 @@ import {
   type ChatDetail,
   type ChatOptions,
   type ChatSummary,
+  type IssueStatus,
   type Run,
   type RunActivity,
   type RunDelta,
@@ -21,6 +23,15 @@ import { ToolCard } from "./ToolCard";
 import { RequestCard } from "./RequestCards";
 import { Composer } from "./Composer";
 import { fmtCost, fmtTokens } from "../components/Usage";
+
+const ISSUE_STATUS_LABEL: Record<IssueStatus, string> = {
+  draft: "초안",
+  backlog: "대기",
+  in_progress: "진행 중",
+  in_review: "확인 대기",
+  done: "완료",
+  canceled: "취소",
+};
 
 function activityLabel(a: string | null): string | null {
   if (!a || a === "idle") return null;
@@ -105,6 +116,7 @@ function ChatView({
   onNewChat: () => void;
   onHandoff?: (goalId: number) => void;
 }) {
+  const dev = useContext(DevModeContext);
   const [detail, setDetail] = useState<ChatDetail | null>(null);
   const [events, setEvents] = useState<StoredEvent[]>([]);
   const [stream, setStream] = useState("");
@@ -200,8 +212,34 @@ function ChatView({
 
   if (!detail) return <p className="muted">{error ?? "불러오는 중…"}</p>;
 
+  const issue = detail.issue;
+
   return (
     <div className="chat-view">
+      {issue && (
+        <div className="chat-issue-bar small">
+          <span className="issue-key mono">{issue.key}</span>
+          <strong className="issue-title">{issue.title}</strong>
+          {dev && issue.branch && <span className="mono muted">{issue.branch}</span>}
+          {issue.status === "in_progress" ? (
+            <button
+              className="small-btn"
+              disabled={busy}
+              title={busy ? "답이 끝난 뒤 누를 수 있어요" : "이슈 화면에서 바뀐 내용을 확인하고 적용해요"}
+              onClick={() =>
+                api
+                  .submitIssueReview(issue.id)
+                  .then(load)
+                  .catch((e) => setError(errorMessage(e)))
+              }
+            >
+              작업 끝 → 확인 대기로
+            </button>
+          ) : (
+            <span className={`badge status-${issue.status}`}>{ISSUE_STATUS_LABEL[issue.status]}</span>
+          )}
+        </div>
+      )}
       <div className="messages chat-messages">
         <MessageList events={events} />
         {stream && (

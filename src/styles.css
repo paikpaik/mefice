@@ -879,6 +879,14 @@ button.ghost:hover:not(:disabled) { color: var(--danger); border-color: transpar
 .issues-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
 .issues-head h2 { font-size: 24px; }
 .issues-head p { margin: 2px 0 0; }
+/* main 병합 후 완료 묻기 */
+.issue-merged-ask { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: var(--radius); background: color-mix(in srgb, var(--ok) 12%, var(--surface)); border-left: 4px solid var(--ok); }
+.issue-merged-ask > span { flex: 1; }
+p.issue-merged-ask { margin: 0 0 10px; }
+.issue-review { margin-top: 14px; }
+/* 이슈로 시작한 대화: 위쪽 이슈 띠 */
+.chat-issue-bar { display: flex; align-items: center; gap: 10px; padding: 8px 14px; border-bottom: 1px solid var(--line); background: var(--sunken); }
+.chat-issue-bar .issue-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .issue-drafting { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-radius: var(--radius); background: var(--brand-soft); font-weight: 700; }
 .issue-drafts { display: flex; flex-direction: column; gap: 10px; }
 .issue-reply { margin: -2px 0 0; font-weight: 600; }

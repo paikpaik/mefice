@@ -845,6 +845,44 @@ pub async fn register_issues(db: State<'_, Db>, ids: Vec<i64>) -> AppResult<Vec<
     crate::issues::register(&*db.conn()?, &ids)
 }
 
+/// PM 정리 없이 적은 그대로 바로 등록한다 (모델 호출 없음)
+#[tauri::command]
+pub async fn create_issue(db: State<'_, Db>, text: String) -> AppResult<crate::issues::Issue> {
+    let conn = db.conn()?;
+    let project = current_project(&conn)?;
+    crate::issues::create_direct(&conn, project.id, &text)
+}
+
+/// 대기 이슈를 대화로 직접 작업한다 (이슈 브랜치에서). 대화 id를 돌려준다
+#[tauri::command]
+pub async fn start_issue_chat(
+    db: State<'_, Db>,
+    executor: State<'_, Arc<Executor>>,
+    id: i64,
+) -> AppResult<i64> {
+    let chat_id = {
+        let conn = db.conn()?;
+        let project = current_project(&conn)?;
+        crate::issues::start_chat(&conn, &project, id)?
+    };
+    executor.pump();
+    Ok(chat_id)
+}
+
+/// 대화로 작업한 이슈를 확인 대기로 넘긴다. 쉬고 있는 대화 프로세스는 닫아 변경을 브랜치에 고정한다
+#[tauri::command]
+pub async fn submit_issue_review(
+    db: State<'_, Db>,
+    executor: State<'_, Arc<Executor>>,
+    id: i64,
+) -> AppResult<crate::issues::Issue> {
+    let (issue, idle_run) = crate::issues::submit_review(&*db.conn()?, id)?;
+    if let Some(run_id) = idle_run {
+        executor.close_idle_chat(run_id);
+    }
+    Ok(issue)
+}
+
 #[tauri::command]
 pub async fn delete_issue(db: State<'_, Db>, id: i64) -> AppResult<()> {
     crate::issues::delete(&*db.conn()?, id)

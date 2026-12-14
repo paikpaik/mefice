@@ -79,6 +79,32 @@ pub fn current_branch(repo: &Path) -> Option<String> {
         .filter(|b| !b.is_empty())
 }
 
+/// 기본 브랜치 (main, 없으면 master)
+pub fn main_branch(repo: &Path) -> Option<String> {
+    ["main", "master"]
+        .into_iter()
+        .find(|b| {
+            run(
+                repo,
+                &["rev-parse", "--verify", "--quiet", &format!("refs/heads/{b}")],
+            )
+            .is_ok()
+        })
+        .map(String::from)
+}
+
+/// `commit`이 `branch`에 들어 있는지
+pub fn is_ancestor(repo: &Path, commit: &str, branch: &str) -> bool {
+    exec(repo, &["merge-base", "--is-ancestor", commit, branch]).is_ok_and(|o| o.code == 0)
+}
+
+/// 브랜치의 최근 커밋 제목 (최신순)
+pub fn recent_subjects(repo: &Path, branch: &str, n: usize) -> Vec<String> {
+    run(repo, &["log", branch, "--format=%s", "-n", &n.to_string()])
+        .map(|s| s.lines().map(String::from).collect())
+        .unwrap_or_default()
+}
+
 pub fn worktree_add(repo: &Path, path: &Path, branch: &str, base: &str) -> AppResult<()> {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;

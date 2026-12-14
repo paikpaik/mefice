@@ -31,6 +31,8 @@ pub struct ChatOptions {
     /// 읽기만: 파일 읽기·찾기 도구만 준다 (승인이 필요한 도구가 없어 사장 확인 없이 끝난다).
     /// 시작 가이드 예시처럼 처음 쓰는 사람에게 허락 요청이 뜨면 안 되는 대화에 쓴다.
     pub read_only: bool,
+    /// 이슈를 맡아 이슈 브랜치에서 하는 대화: 이미 정한 일이라 팀에게 넘기자고 제안하지 않는다
+    pub for_issue: bool,
 }
 
 impl Default for ChatOptions {
@@ -40,6 +42,7 @@ impl Default for ChatOptions {
             permission_mode: PermissionMode::Default,
             model: None,
             read_only: false,
+            for_issue: false,
         }
     }
 }
@@ -80,7 +83,9 @@ fn handoff_guide(conn: &Connection) -> AppResult<Option<String>> {
 fn config(project: &Project, opts: &ChatOptions, conn: &Connection) -> AppResult<(i64, RunConfig)> {
     let a = agent::ensure_assistant(conn)?;
     let mut c = pm::run_config(project, &a);
-    if let Some(g) = handoff_guide(conn)? {
+    if !opts.for_issue
+        && let Some(g) = handoff_guide(conn)?
+    {
         c.system_append = if c.system_append.trim().is_empty() {
             g
         } else {
@@ -269,6 +274,8 @@ pub struct ChatDetail {
     pub events: Vec<StoredEvent>,
     /// 답을 기다리는 승인·질문·계획
     pub pending: Vec<Approval>,
+    /// 이슈로 시작한 대화면 그 이슈 (번호·브랜치·상태 표시용)
+    pub issue: Option<crate::issues::Issue>,
 }
 
 pub fn detail(conn: &Connection, task_id: i64) -> AppResult<ChatDetail> {
@@ -293,6 +300,7 @@ pub fn detail(conn: &Connection, task_id: i64) -> AppResult<ChatDetail> {
         run,
         events,
         pending,
+        issue: crate::issues::for_task(conn, task_id)?,
     })
 }
 

@@ -64,6 +64,8 @@ enum Control {
     SetMode(String),
     /// 대화 중 모델 전환
     SetModel(String),
+    /// 쉬고 있는 대화 프로세스를 닫는다 (오래 쉬었을 때와 같음). 다음 메시지는 세션을 이어서 새 Run
+    CloseIdle,
 }
 
 /// 승인 결정 (스펙 A단계 1번: 이번만 / 이 세션 동안 / 거부)
@@ -433,6 +435,13 @@ impl<R: Runtime> Executor<R> {
             .ok_or_else(|| AppError::InvalidInput("실행 중이 아닙니다".into()))?;
         let _ = tx.send(Control::Interrupt);
         Ok(())
+    }
+
+    /// 대화: 쉬고 있는(입력 대기) 프로세스를 닫는다. 답하는 중이면 아무것도 하지 않는다
+    pub fn close_idle_chat(&self, run_id: i64) {
+        if let Some(tx) = self.sender(run_id) {
+            let _ = tx.send(Control::CloseIdle);
+        }
     }
 
     /// 대화: 실행 중인 프로세스의 모드를 바꾼다
@@ -1081,6 +1090,11 @@ impl<R: Runtime> Executor<R> {
                             write_line(&mut stdin, &claude_code::encode_set_mode(&format!("mefice-mode-{mode}"), &mode)).await;
                         }
                         Some(Control::Interrupt) => {}
+                        Some(Control::CloseIdle) => {
+                            if idle_deadline.take().is_some() {
+                                stdin = None;
+                            }
+                        }
                         Some(Control::Cancel) if !cancel_requested => {
                             cancel_requested = true;
                             self.set_status(run_id, RunStatus::Cancelling);
