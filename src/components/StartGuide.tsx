@@ -61,12 +61,20 @@ export function StartGuide({
     save(next);
   }, [progress.loaded, saved, allDone]);
 
-  if (!progress.loaded || saved !== "open") return null;
-
   const close = (v: Saved) => {
     setSaved(v);
     save(v);
   };
+
+  if (!progress.loaded || !saved) return null;
+  // 닫은 뒤에도 다시 열 수 있게. 단계는 홈 데이터로 판단하므로 닫을 때 모습 그대로 열린다
+  if (saved !== "open") {
+    return (
+      <button className="link small start-guide-reopen" onClick={() => close("open")}>
+        시작 가이드 보기
+      </button>
+    );
+  }
 
   const steps = [
     { label: "일할 폴더 고르기", done: true, action: null },
