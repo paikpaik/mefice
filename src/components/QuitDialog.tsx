@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Modal } from "./Modal";
 import { listen } from "@tauri-apps/api/event";
 import { api, errorMessage, EVENTS, type ActiveRunInfo } from "../api";
 import { StatusBadge } from "./StatusBadge";
@@ -35,9 +36,25 @@ export function QuitDialog() {
   }
 
   return (
-    <div className="modal-backdrop">
-      <div className="modal" role="dialog" aria-labelledby="quit-title">
-        <h2 id="quit-title">진행 중인 작업이 {runs.length}개 있습니다</h2>
+    <Modal
+      title={`진행 중인 작업이 ${runs.length}개 있어요`}
+      onClose={() => !busy && setRuns(null)}
+      dismissable={!busy}
+      footer={
+        <>
+          {error && <span className="error small push-left">{error}</span>}
+          <button disabled={busy} onClick={() => setRuns(null)}>
+            취소
+          </button>
+          <button disabled={busy} onClick={() => act(() => api.keepRunningInBackground(), true)}>
+            창 닫고 백그라운드에서 계속
+          </button>
+          <button className="primary" disabled={busy} onClick={() => act(() => api.confirmQuit(), false)}>
+            {busy ? "중단하는 중…" : "작업 중단 후 종료"}
+          </button>
+        </>
+      }
+    >
         <ul className="plain">
           {runs.map((r) => (
             <li key={r.runId} className="row small">
@@ -57,19 +74,6 @@ export function QuitDialog() {
             </p>
           )}
         </div>
-        <div className="row">
-          <button className="primary" disabled={busy} onClick={() => act(() => api.confirmQuit(), false)}>
-            {busy ? "중단하는 중…" : "작업 중단 후 종료"}
-          </button>
-          <button disabled={busy} onClick={() => act(() => api.keepRunningInBackground(), true)}>
-            창 닫고 백그라운드에서 계속
-          </button>
-          <button disabled={busy} onClick={() => setRuns(null)}>
-            취소
-          </button>
-        </div>
-        {error && <p className="error small">{error}</p>}
-      </div>
-    </div>
+    </Modal>
   );
 }

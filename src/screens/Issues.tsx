@@ -14,6 +14,7 @@ import {
 } from "../api";
 import { Character } from "../office/Character";
 import { DevModeContext } from "../plain";
+import { Modal, askConfirm } from "../components/Modal";
 
 const SIZE_LABEL: Record<IssueSize, string> = { small: "작음", medium: "보통", large: "큼" };
 
@@ -144,33 +145,38 @@ export function Issues({ onOpenTask, onGoTeam }: { onOpenTask: (taskId: number) 
             할 일을 바로 시키지 않고 정리해 쌓아 둬요. PM이 내용·방향·규모·담당자·예상 시간을 정리하고, 시작은 원할 때 해요.
           </p>
         </div>
-        {!asking && (
-          <button className="primary" onClick={() => setAsking(true)}>
-            + 이슈 등록
-          </button>
-        )}
+        <button className="primary" onClick={() => setAsking(true)}>
+          + 이슈 등록
+        </button>
       </header>
 
       {asking && (
-        <section className="issue-ask">
+        <Modal
+          title="이슈 등록"
+          onClose={() => setAsking(false)}
+          footer={
+            <>
+              <span className="muted small push-left">정리에는 PM 호출 한 번만 들어요. 등록해 둔 이슈는 시작 전까지 비용이 없어요.</span>
+              <button onClick={() => setAsking(false)}>닫기</button>
+              <button className="primary" disabled={!text.trim()} onClick={ask}>
+                PM에게 정리 맡기기
+              </button>
+            </>
+          }
+        >
+          <p className="muted small">대충 적어도 돼요. PM이 내용·작업 방향·규모·담당자·예상 시간을 정리해 초안으로 보여 드려요.</p>
           <textarea
             autoFocus
-            rows={3}
+            rows={5}
+            className="issue-ask-input"
             value={text}
-            placeholder={"무엇을 해야 하나요? 대충 적어도 PM이 이슈로 정리해 드려요.\n예: 출시 전에 약관 페이지 만들고, 가격표 문구 다듬고, 문의 폼도 붙여야 해"}
+            placeholder={"무엇을 해야 하나요?\n예: 출시 전에 약관 페이지 만들고, 가격표 문구 다듬고, 문의 폼도 붙여야 해"}
             onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) ask();
             }}
           />
-          <div className="row">
-            <button className="primary" disabled={!text.trim()} onClick={ask}>
-              PM에게 정리 맡기기
-            </button>
-            <button onClick={() => setAsking(false)}>닫기</button>
-            <span className="muted small">정리에는 PM 호출 한 번만 들어요. 등록해 둔 이슈는 시작하기 전까지 비용이 없어요.</span>
-          </div>
-        </section>
+        </Modal>
       )}
 
       {drafting && (
@@ -463,24 +469,18 @@ function DraftCard({
       </button>
     </>
   );
-  if (editing)
-    return (
-      <article className="issue-draft">
-        <IssueEditor
-          issue={i}
-          workers={workers}
-          onGoTeam={onGoTeam}
-          onSave={(v) => run(api.updateIssue(i.id, v)).then(() => setEditing(false))}
-        >
-          <button className="small-btn" onClick={() => setEditing(false)}>
-            접기
-          </button>
-          {actions}
-        </IssueEditor>
-      </article>
-    );
   return (
     <article className="issue-draft compact">
+      {editing && (
+        <Modal title="초안 고치기" size="lg" onClose={() => setEditing(false)}>
+          <IssueEditor
+            issue={i}
+            workers={workers}
+            onGoTeam={onGoTeam}
+            onSave={(v) => run(api.updateIssue(i.id, v)).then(() => setEditing(false))}
+          />
+        </Modal>
+      )}
       <div className="issue-draft-main">
         <strong className="issue-title">{i.title}</strong>
         <span className="issue-meta">
@@ -526,25 +526,87 @@ function IssueDetail({
   const actual = fmtActual(i.actualMs);
   const act = (p: Promise<unknown>, close = false) => run(p).then(() => close && onClose());
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  const confirmThen = async (title: string, message: string, label: string, p: () => Promise<unknown>) => {
+    if (await askConfirm({ title, message, confirmLabel: label, danger: true })) act(p(), true);
+  };
+
+  const actions = editing ? null : (
+    <>
+      {i.status === "backlog" && (
+        <>
+          <button
+            className="ghost push-left"
+            onClick={() => confirmThen(`${i.key}를 지울까요?`, "대기 중인 이슈라 지워도 작업 기록은 없어요.", "지우기", () => api.deleteIssue(i.id))}
+          >
+            지우기
+          </button>
+          <button className="ghost" onClick={() => act(api.setIssueStatus(i.id, "canceled"), true)}>
+            취소
+          </button>
+          <button onClick={() => setEditing(true)}>고치기</button>
+          <button className="primary" disabled={!i.agentId} onClick={() => act(api.startIssues([i.id]), true)}>
+            {i.agentId ? `${i.agentName}에게 시작` : "담당자를 정하면 시작할 수 있어요"}
+          </button>
+        </>
+      )}
+      {i.status === "in_progress" && (
+        <>
+          {!busy && (
+            <button className="push-left" onClick={() => act(api.setIssueStatus(i.id, "backlog"), true)}>
+              대기로 되돌리기
+            </button>
+          )}
+          {i.taskId && <button className="primary" onClick={() => onOpenTask(i.taskId!)}>{busy ? "작업 보기" : "무슨 일인지 보기"}</button>}
+        </>
+      )}
+      {i.status === "in_review" && (
+        <>
+          <button
+            className="ghost push-left"
+            onClick={() =>
+              confirmThen("결과를 버리고 대기로 되돌릴까요?", "팀원이 따로 작업한 결과가 지워져요. 다시 시작하면 처음부터 해요.", "결과 버리기", () =>
+                api.setIssueStatus(i.id, "backlog"),
+              )
+            }
+          >
+            결과 버리고 대기로
+          </button>
+          <button onClick={() => act(api.setIssueStatus(i.id, "done"), true)}>적용 없이 완료</button>
+          {i.taskId && (
+            <button className="primary" onClick={() => onOpenTask(i.taskId!)}>
+              확인하고 적용
+            </button>
+          )}
+        </>
+      )}
+      {(i.status === "done" || i.status === "canceled") && (
+        <>
+          {i.status === "canceled" && (
+            <button className="push-left" onClick={() => act(api.setIssueStatus(i.id, "backlog"), true)}>
+              대기로 되돌리기
+            </button>
+          )}
+          {i.taskId && <button onClick={() => onOpenTask(i.taskId!)}>작업 기록 보기</button>}
+        </>
+      )}
+    </>
+  );
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal issue-modal" onClick={(e) => e.stopPropagation()}>
-        <header className="issue-modal-head">
+    <Modal
+      size="md"
+      onClose={onClose}
+      title={
+        <>
           <span className="issue-key mono">{i.key}</span>
           <span className={`badge status-${i.status}`}>
             {STATUS_LABEL[i.status]}
             {dev ? ` · ${i.status}` : ""}
           </span>
-          <button className="push" onClick={onClose}>
-            닫기
-          </button>
-        </header>
+        </>
+      }
+      footer={actions}
+    >
 
         {editing ? (
           <IssueEditor
@@ -605,56 +667,6 @@ function IssueDetail({
           </>
         )}
 
-        {!editing && (
-          <footer className="issue-actions">
-            {i.status === "backlog" && (
-              <>
-                <button className="primary" disabled={!i.agentId} onClick={() => act(api.startIssues([i.id]), true)}>
-                  {i.agentId ? `${i.agentName}에게 시작` : "담당자를 정하면 시작할 수 있어요"}
-                </button>
-                <button onClick={() => setEditing(true)}>고치기</button>
-                <span className="push" />
-                <button className="ghost" onClick={() => act(api.setIssueStatus(i.id, "canceled"), true)}>
-                  취소
-                </button>
-                <button className="ghost" onClick={() => act(api.deleteIssue(i.id), true)}>
-                  지우기
-                </button>
-              </>
-            )}
-            {i.status === "in_progress" && (
-              <>
-                {i.taskId && <button onClick={() => onOpenTask(i.taskId!)}>{busy ? "작업 보기" : "무슨 일인지 보기"}</button>}
-                {!busy && (
-                  <button onClick={() => act(api.setIssueStatus(i.id, "backlog"), true)}>대기로 되돌리기</button>
-                )}
-              </>
-            )}
-            {i.status === "in_review" && (
-              <>
-                {i.taskId && (
-                  <button className="primary" onClick={() => onOpenTask(i.taskId!)}>
-                    확인하고 적용
-                  </button>
-                )}
-                <button onClick={() => act(api.setIssueStatus(i.id, "done"), true)}>적용 없이 완료</button>
-                <span className="push" />
-                <button className="ghost" onClick={() => act(api.setIssueStatus(i.id, "backlog"), true)}>
-                  결과 버리고 대기로
-                </button>
-              </>
-            )}
-            {(i.status === "done" || i.status === "canceled") && (
-              <>
-                {i.taskId && <button onClick={() => onOpenTask(i.taskId!)}>작업 기록 보기</button>}
-                {i.status === "canceled" && (
-                  <button onClick={() => act(api.setIssueStatus(i.id, "backlog"), true)}>대기로 되돌리기</button>
-                )}
-              </>
-            )}
-          </footer>
-        )}
-      </div>
-    </div>
+    </Modal>
   );
 }

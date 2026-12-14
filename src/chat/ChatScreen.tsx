@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { askConfirm } from "../components/Modal";
 import { listen } from "@tauri-apps/api/event";
 import {
   api,
@@ -369,7 +370,13 @@ function CheckpointLine({ e, done }: { e: Extract<StoredEvent, { kind: "checkpoi
   const more = e.total - e.files.length;
   const restore = async () => {
     const list = e.files.join("\n") + (more > 0 ? `\n외 ${more}개` : "");
-    if (!confirm(`이 응답에서 바뀐 파일을 응답 전으로 되돌릴까요?\n\n${list}`)) return;
+    const ok = await askConfirm({
+      title: "이 응답에서 바뀐 파일을 되돌릴까요?",
+      message: `응답 전 상태로 돌아가요.\n\n${list}`,
+      confirmLabel: "되돌리기",
+      danger: true,
+    });
+    if (!ok) return;
     setBusy(true);
     setError(null);
     try {

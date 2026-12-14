@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { RequestCard } from "../chat/RequestCards";
+import { Modal } from "../components/Modal";
 import { listen } from "@tauri-apps/api/event";
 import {
   api,
@@ -71,17 +72,17 @@ export function Tasks({ onGoTeam, focusTaskId = null, canIsolate }: Props) {
 
   return (
     <div className="tasks">
-      <NewTask
-        agents={agents}
-        canIsolate={canIsolate}
-        onGoTeam={onGoTeam}
-        onCreated={(t) => {
-          setTasks((prev) => [t, ...prev]);
-          setSelected(t.id);
-        }}
-      />
       {error && <p className="error">{error}</p>}
       <div className="row filters">
+        <NewTask
+          agents={agents}
+          canIsolate={canIsolate}
+          onGoTeam={onGoTeam}
+          onCreated={(t) => {
+            setTasks((prev) => [t, ...prev]);
+            setSelected(t.id);
+          }}
+        />
         {FILTERS.map((f) => {
           const count = tasks.filter((t) => f.match(t.latestRun?.status)).length;
           return (
@@ -144,6 +145,7 @@ function NewTask({
   const [isolated, setIsolated] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [open, setOpen] = useState(false);
 
   useEffect(() => {
     if (agentId === null && agents.length > 0) setAgentId(agents[0].id);
@@ -151,12 +153,9 @@ function NewTask({
 
   if (agents.length === 0) {
     return (
-      <section className="card row">
-        <span className="muted">작업을 맡길 에이전트가 없습니다.</span>
-        <button className="primary" onClick={onGoTeam}>
-          팀에서 에이전트 추가
-        </button>
-      </section>
+      <button className="primary new-task-btn" onClick={onGoTeam}>
+        팀원 고용하러 가기
+      </button>
     );
   }
 
@@ -167,6 +166,7 @@ function NewTask({
     try {
       onCreated(await api.startDirectTask(agentId, prompt, isolated && canIsolate));
       setPrompt("");
+      setOpen(false);
     } catch (e) {
       setError(errorMessage(e));
     } finally {
@@ -175,50 +175,67 @@ function NewTask({
   }
 
   return (
-    <section className="card new-task">
-      <div className="row">
-        <span>직접 실행</span>
-        <select value={agentId ?? ""} onChange={(e) => setAgentId(Number(e.target.value))}>
-          {agents.map((a) => (
-            <option key={a.id} value={a.id}>
-              {a.name} · {a.role}
-            </option>
-          ))}
-        </select>
-        <small className="muted">PM을 거치지 않고 이 에이전트에게 바로 맡깁니다.</small>
-      </div>
-      <textarea
-        rows={3}
-        value={prompt}
-        placeholder="할 일을 적으세요. (⌘+Enter로 실행)"
-        onChange={(e) => setPrompt(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) submit();
-        }}
-      />
-      <div className="row">
-        <button className="primary" onClick={submit} disabled={busy || !prompt.trim()}>
-          실행
-        </button>
-        <label
-          className="row small"
-          title={
-            canIsolate
-              ? "내 폴더를 바로 고치지 않고 따로 작업해요. 결과를 확인한 뒤 적용할지 정합니다."
-              : "이 폴더에서는 쓸 수 없어요. (개발자 모드: 커밋이 있는 Git 저장소에서만 가능)"
+    <>
+      <button className="primary new-task-btn" onClick={() => setOpen(true)}>
+        + 팀원에게 바로 맡기기
+      </button>
+      {open && (
+        <Modal
+          title="팀원에게 바로 맡기기"
+          onClose={() => setOpen(false)}
+          footer={
+            <>
+              {error && <span className="error small push-left">{error}</span>}
+              <button onClick={() => setOpen(false)}>취소</button>
+              <button className="primary" onClick={submit} disabled={busy || !prompt.trim()}>
+                {busy ? "맡기는 중…" : "맡기기"}
+              </button>
+            </>
           }
         >
-          <input
-            type="checkbox"
-            checked={isolated && canIsolate}
-            disabled={!canIsolate}
-            onChange={(e) => setIsolated(e.target.checked)}
-          />
-          따로 작업하고 확인 후 적용
-        </label>
-        {error && <span className="error">{error}</span>}
-      </div>
-    </section>
+          <p className="muted small">PM을 거치지 않고 고른 팀원에게 바로 맡겨요. 여러 분야에 걸친 큰 일은 ‘팀에게 맡긴 일’이 좋아요.</p>
+          <label className="field">
+            <span>누구에게</span>
+            <select value={agentId ?? ""} onChange={(e) => setAgentId(Number(e.target.value))}>
+              {agents.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.name} · {a.role}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="field">
+            <span>할 일</span>
+            <textarea
+              autoFocus
+              rows={5}
+              value={prompt}
+              placeholder="할 일을 적으세요. (⌘+Enter로 맡기기)"
+              onChange={(e) => setPrompt(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) submit();
+              }}
+            />
+          </label>
+          <label
+            className="row small"
+            title={
+              canIsolate
+                ? "내 폴더를 바로 고치지 않고 따로 작업해요. 결과를 확인한 뒤 적용할지 정합니다."
+                : "이 폴더에서는 쓸 수 없어요. (개발자 모드: 커밋이 있는 Git 저장소에서만 가능)"
+            }
+          >
+            <input
+              type="checkbox"
+              checked={isolated && canIsolate}
+              disabled={!canIsolate}
+              onChange={(e) => setIsolated(e.target.checked)}
+            />
+            따로 작업하고 확인 후 적용
+          </label>
+        </Modal>
+      )}
+    </>
   );
 }
 

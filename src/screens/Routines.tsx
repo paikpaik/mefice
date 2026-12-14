@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { api, errorMessage, EVENTS, type Agent, type Routine, type RoutineInput, type RoutineSchedule } from "../api";
 import type { WorkView } from "./Work";
+import { Modal, askConfirm } from "../components/Modal";
 
 const WEEKDAYS = ["월", "화", "수", "목", "금", "토", "일"];
 
@@ -140,11 +141,9 @@ export function Routines({ onOpen }: { onOpen: (v: WorkView) => void }) {
             돌려요.
           </p>
         </div>
-        {!editing && (
-          <button className="primary" onClick={() => setEditing({ id: null, input: EMPTY })}>
-            + 반복 업무 추가
-          </button>
-        )}
+        <button className="primary" onClick={() => setEditing({ id: null, input: EMPTY })}>
+          + 반복 업무 추가
+        </button>
       </header>
 
       {notice && <p className="notice">{notice}</p>}
@@ -164,7 +163,7 @@ export function Routines({ onOpen }: { onOpen: (v: WorkView) => void }) {
         />
       )}
 
-      {list.length === 0 && !editing && (
+      {list.length === 0 && (
         <div className="routine-examples">
           <p className="muted">예시로 시작해 보세요.</p>
           <div className="row wrap">
@@ -225,7 +224,15 @@ export function Routines({ onOpen }: { onOpen: (v: WorkView) => void }) {
                 </button>
                 <button
                   className="small-btn ghost"
-                  onClick={() => confirm(`“${r.title}” 반복 업무를 지울까요? 지난 결과는 남아요.`) && act(api.deleteRoutine(r.id), "지웠어요.")}
+                  onClick={async () => {
+                    const ok = await askConfirm({
+                      title: `“${r.title}” 반복 업무를 지울까요?`,
+                      message: "앞으로 돌지 않아요. 지난 회차의 결과는 남아요.",
+                      confirmLabel: "지우기",
+                      danger: true,
+                    });
+                    if (ok) act(api.deleteRoutine(r.id), "지웠어요.");
+                  }}
                 >
                   지우기
                 </button>
@@ -264,7 +271,19 @@ function RoutineForm({
   const setS = (patch: Partial<RoutineSchedule>) => setV((o) => ({ ...o, schedule: { ...o.schedule, ...patch } }));
   const time = `${String(s.hour).padStart(2, "0")}:${String(s.minute).padStart(2, "0")}`;
   return (
-    <section className="routine-form">
+    <Modal
+      title={isNew ? "반복 업무 추가" : "반복 업무 고치기"}
+      onClose={onCancel}
+      footer={
+        <>
+          <span className="small muted push-left">사람이 없는 시간에도 돌아서 중간 확인은 하지 않아요.</span>
+          <button onClick={onCancel}>취소</button>
+          <button className="primary" disabled={!v.title.trim() || !v.prompt.trim()} onClick={() => onSave(v)}>
+            {isNew ? "추가" : "저장"}
+          </button>
+        </>
+      }
+    >
       <div className="form-grid">
         <label className="field">
           <span>이름</span>
@@ -341,13 +360,6 @@ function RoutineForm({
         </label>
         <span className="small muted routine-preview">{scheduleText(s)}마다 실행</span>
       </div>
-      <div className="row">
-        <button className="primary" disabled={!v.title.trim() || !v.prompt.trim()} onClick={() => onSave(v)}>
-          {isNew ? "추가" : "저장"}
-        </button>
-        <button onClick={onCancel}>취소</button>
-        <span className="small muted">반복 업무는 사람이 없는 시간에도 돌아서, 시작 전 방향 확인(중간 확인)은 하지 않아요.</span>
-      </div>
-    </section>
+    </Modal>
   );
 }

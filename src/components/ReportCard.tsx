@@ -2,6 +2,7 @@ import { useContext, useEffect, useState } from "react";
 import { api, errorMessage, type FilePreview, type Message, type PmDecision, type ReportTask } from "../api";
 import { Markdown } from "../chat/Markdown";
 import { DevModeContext } from "../plain";
+import { Modal } from "./Modal";
 
 const FILE_STATUS: Record<string, string> = { A: "새", M: "수정", D: "삭제" };
 
@@ -181,20 +182,9 @@ function PreviewModal({ taskId, path, onClose }: { taskId: number; path: string;
     api.readReportFile(taskId, path).then(setFile).catch((e) => setError(errorMessage(e)));
   }, [taskId, path]);
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
-
   const kind = ext(path);
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal preview-modal" onClick={(e) => e.stopPropagation()}>
-        <header className="card-header">
-          <h2 className="mono ellipsis">{path}</h2>
-          <button onClick={onClose}>닫기</button>
-        </header>
+    <Modal title={<span className="mono ellipsis">{path}</span>} size="xl" className="preview-modal" onClose={onClose}>
         <div className="preview-body">
           {error && <p className="error">{error}</p>}
           {!file && !error && <p className="muted">불러오는 중…</p>}
@@ -209,7 +199,6 @@ function PreviewModal({ taskId, path, onClose }: { taskId: number; path: string;
             ))}
           {file?.truncated && <p className="muted small">파일이 커서 앞부분만 보여 드려요.</p>}
         </div>
-      </div>
-    </div>
+    </Modal>
   );
 }

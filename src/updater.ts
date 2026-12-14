@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { check, type Update } from "@tauri-apps/plugin-updater";
 import { relaunch } from "@tauri-apps/plugin-process";
 import { api, errorMessage } from "./api";
+import { askConfirm } from "./components/Modal";
 
 /** 자동 확인 간격: 앱을 오래 켜 두는 사람도 하루 안에는 알게 */
 const AUTO_CHECK_MS = 6 * 60 * 60 * 1000;
@@ -46,7 +47,11 @@ export function useUpdater(auto: boolean) {
     const active = await api.getActiveRuns().catch(() => []);
     if (
       active.length > 0 &&
-      !confirm(`진행 중인 작업 ${active.length}개가 멈춰요. 다시 켜지면 중단된 작업으로 남고, 이어서 다시 맡길 수 있어요. 지금 설치할까요?`)
+      !(await askConfirm({
+        title: `진행 중인 작업 ${active.length}개가 멈춰요`,
+        message: "다시 켜지면 중단된 작업으로 남고, 이어서 다시 맡길 수 있어요. 지금 설치할까요?",
+        confirmLabel: "설치하고 다시 시작",
+      }))
     )
       return;
     const update = state.update;

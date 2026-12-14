@@ -10,6 +10,7 @@ import { TeamScreen } from "./screens/TeamScreen";
 import { QuitDialog } from "./components/QuitDialog";
 import { ProjectMenu, useProjects } from "./components/ProjectMenu";
 import { AwayBanner } from "./components/AwayBanner";
+import { ConfirmHost } from "./components/Modal";
 import { useUpdater } from "./updater";
 import { DevModeContext } from "./plain";
 import { applyTheme, loadTheme } from "./theme";
@@ -111,6 +112,7 @@ export default function App() {
     <DevModeContext.Provider value={settings.devMode}>
       <div className="shell">
         <QuitDialog />
+        <ConfirmHost />
         <header className="topbar">
           <button className="brand" onClick={() => setTab("home")}>
             MEFICE

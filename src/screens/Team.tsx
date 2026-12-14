@@ -13,6 +13,7 @@ import {
 import { AVATARS, AVATAR_LABEL, Character } from "../office/Character";
 import { COLORS, inputFromTemplate } from "../office/hire";
 import { ACCESS, accessOf, DevModeContext, type Access } from "../plain";
+import { Modal, askConfirm } from "../components/Modal";
 
 const PERMISSION_LABEL: Record<PermissionMode, string> = {
   default: "수정·명령 실행 시 승인",
@@ -89,7 +90,13 @@ export function Team() {
   }
 
   async function archive(a: Agent) {
-    if (!confirm(`${a.name}을(를) 팀에서 내보낼까요? 지난 작업 이력은 유지됩니다.`)) return;
+    const ok = await askConfirm({
+      title: `${a.name}을(를) 팀에서 내보낼까요?`,
+      message: "지난 작업 이력과 결과는 그대로 남아요.",
+      confirmLabel: "내보내기",
+      danger: true,
+    });
+    if (!ok) return;
     try {
       await api.archiveAgent(a.id);
       load();
@@ -207,6 +214,7 @@ export function Team() {
           onSave={save}
           onCancel={() => setEditing(null)}
           saveLabel={editing.id === null ? "고용 확정" : "저장"}
+          error={error}
         />
       )}
     </div>
@@ -293,11 +301,7 @@ function TemplatePicker({
   onCancel: () => void;
 }) {
   return (
-    <section className="card">
-      <header className="card-header">
-        <h2>고용하기</h2>
-        <button onClick={onCancel}>취소</button>
-      </header>
+    <Modal title="고용하기" size="lg" onClose={onCancel}>
       <h3 className="team-title">팀 묶음으로 한 번에</h3>
       <PackGrid catalog={catalog} agents={agents} busy={busy} onHire={onHirePack} />
       <h3 className="team-title pick-one">한 명씩 고르기</h3>
@@ -318,7 +322,7 @@ function TemplatePicker({
           <span className="small muted">빈 양식에서 시작</span>
         </button>
       </div>
-    </section>
+    </Modal>
   );
 }
 
@@ -340,6 +344,7 @@ function AgentForm({
   saveLabel,
   memory,
   onMemory,
+  error,
 }: {
   title: string;
   isPm: boolean;
@@ -351,6 +356,7 @@ function AgentForm({
   onSave: () => void;
   onCancel: () => void;
   saveLabel: string;
+  error?: string | null;
   memory?: string;
   onMemory: (m: string) => void;
 }) {
@@ -364,10 +370,21 @@ function AgentForm({
   const suggestions = [...new Set([...(template?.specialtySuggestions ?? []), ...p.specialties])];
 
   return (
-    <section className="card hire-form">
-      <header className="card-header">
-        <h2>{title}</h2>
-      </header>
+    <Modal
+      title={title}
+      size="lg"
+      className="hire-form"
+      onClose={onCancel}
+      footer={
+        <>
+          {error && <span className="error small push-left">{error}</span>}
+          <button onClick={onCancel}>취소</button>
+          <button className="primary" onClick={onSave}>
+            {saveLabel}
+          </button>
+        </>
+      }
+    >
 
       <div className="hire-layout">
         <div className="hire-preview">
@@ -612,14 +629,8 @@ function AgentForm({
             <textarea rows={3} value={input.instructions} onChange={(e) => set({ instructions: e.target.value })} />
           </label>
 
-          <div className="row">
-            <button className="primary" onClick={onSave}>
-              {saveLabel}
-            </button>
-            <button onClick={onCancel}>취소</button>
-          </div>
         </div>
       </div>
-    </section>
+    </Modal>
   );
 }

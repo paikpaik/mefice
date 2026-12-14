@@ -1,4 +1,5 @@
 import { useContext, useEffect, useState } from "react";
+import { askConfirm } from "./Modal";
 import { DevModeContext } from "../plain";
 import { listen } from "@tauri-apps/api/event";
 import { api, errorMessage, EVENTS, type Run, type TaskDiff, type TaskSummary } from "../api";
@@ -124,10 +125,14 @@ export function DiffPanel({ taskId, onChanged }: { taskId: number; onChanged?: (
             </button>
             <button
               disabled={busy || diff.integration !== "none"}
-              onClick={() => {
-                if (confirm("이 작업 결과를 버릴까요? 되돌릴 수 없습니다.")) {
-                  act(() => api.discardTaskWorkspace(taskId), "작업 결과를 버렸어요.");
-                }
+              onClick={async () => {
+                const ok = await askConfirm({
+                  title: "이 작업 결과를 버릴까요?",
+                  message: "팀원이 따로 작업한 내용이 지워지고 되돌릴 수 없어요. 내 폴더는 그대로예요.",
+                  confirmLabel: "버리기",
+                  danger: true,
+                });
+                if (ok) act(() => api.discardTaskWorkspace(taskId), "작업 결과를 버렸어요.");
               }}
             >
               버리기
