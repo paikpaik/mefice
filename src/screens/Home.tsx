@@ -183,6 +183,7 @@ export function Home({ onOpen, onTeam }: { onOpen: (v: WorkView) => void; onTeam
         </div>
         <Composer
           busy={false}
+          draftKey="home"
           options={options}
           onOptions={setOptions}
           onSend={async (text, images) => onOpen({ kind: "chat", id: await api.startChat(text, options, images) })}
