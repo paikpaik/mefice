@@ -79,6 +79,9 @@ cp "$DMG" "$OUT/Mefice_${VERSION}_${ARCH}.dmg"
 UPD="Mefice_${VERSION}_${ARCH}.app.tar.gz"
 cp "$BUNDLE/macos/Mefice.app.tar.gz" "$OUT/$UPD"
 SIG="$(cat "$BUNDLE/macos/Mefice.app.tar.gz.sig")"
+# 빌드 폴더의 Mefice.app은 필요한 파일을 다 모은 뒤 지운다.
+# 남겨 두면 Spotlight나 Launchpad에서 설치한 앱과 함께 "Mefice"가 두 개로 보인다.
+rm -rf "$BUNDLE/macos/Mefice.app"
 
 NOTES="Mefice $VERSION"
 [[ -f release/notes.md ]] && NOTES="$(cat release/notes.md)"
