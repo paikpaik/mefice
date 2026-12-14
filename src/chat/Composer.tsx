@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
+import { getDraft, setDraft } from "../workMemory";
 import {
   api,
   errorMessage,
@@ -59,12 +60,20 @@ interface Props {
   onStop?: () => void;
   /** /clear */
   onNewChat?: () => void;
+  /** 보내지 않은 입력을 기억할 이름 (대화별). 없으면 기억하지 않는다 */
+  draftKey?: string;
 }
 
 /** 대화 입력창: @파일 자동완성, /명령 메뉴, 이미지 첨부, 모드·모델·절약 설정 */
-export function Composer({ busy, options, onOptions, onSend, onStop, onNewChat }: Props) {
-  const [text, setText] = useState("");
-  const [images, setImages] = useState<ImageAttachment[]>([]);
+export function Composer({ busy, options, onOptions, onSend, onStop, onNewChat, draftKey }: Props) {
+  // 다른 화면에 갔다 와도 보내지 않은 입력이 남도록 대화별로 기억한다
+  const [text, setText] = useState(() => (draftKey && getDraft(draftKey)?.text) || "");
+  const [images, setImages] = useState<ImageAttachment[]>(() => (draftKey && getDraft(draftKey)?.images) || []);
+  useEffect(() => {
+    if (draftKey) setDraft(draftKey, { text, images });
+  }, [draftKey, text, images]);
+  // 보내고 나면 화면이 바로 바뀔 수 있어(새 대화 → 대화) 기억을 직접 비운다
+  const clearDraft = () => draftKey && setDraft(draftKey, { text: "", images: [] });
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [popup, setPopup] = useState<Popup | null>(null);
@@ -151,6 +160,7 @@ export function Composer({ busy, options, onOptions, onSend, onStop, onNewChat }
     if ((!t && images.length === 0) || sending) return;
     if (t === "/clear") {
       setText("");
+      clearDraft();
       onNewChat?.();
       return;
     }
@@ -158,6 +168,7 @@ export function Composer({ busy, options, onOptions, onSend, onStop, onNewChat }
     setError(null);
     try {
       await onSend(t, images);
+      clearDraft();
       setText("");
       setImages([]);
       setPopup(null);

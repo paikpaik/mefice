@@ -20,6 +20,7 @@ import { Markdown } from "./Markdown";
 import { ToolCard } from "./ToolCard";
 import { RequestCard } from "./RequestCards";
 import { Composer } from "./Composer";
+import { getLastChat, setLastChat } from "../workMemory";
 import { fmtCost, fmtTokens } from "../components/Usage";
 
 function activityLabel(a: string | null): string | null {
@@ -39,7 +40,9 @@ interface ScreenProps {
 
 export function ChatScreen({ initialChatId = null, onHandoff }: ScreenProps) {
   const [chats, setChats] = useState<ChatSummary[]>([]);
-  const [selected, setSelected] = useState<number | null>(initialChatId);
+  // 대상 없이 열면(대화 칸으로 돌아오면) 마지막으로 보던 대화를 다시 연다
+  const [selected, setSelected] = useState<number | null>(() => initialChatId ?? getLastChat());
+  useEffect(() => setLastChat(selected), [selected]);
   const [error, setError] = useState<string | null>(null);
 
   const loadChats = useCallback(() => api.listChats().then(setChats).catch((e) => setError(errorMessage(e))), []);
@@ -88,6 +91,7 @@ function NewChat({ onStarted }: { onStarted: (id: number) => void }) {
       </div>
       <Composer
         busy={false}
+        draftKey="chat:new"
         options={options}
         onOptions={setOptions}
         onSend={async (text, images) => onStarted(await api.startChat(text, options, images))}
@@ -245,6 +249,7 @@ function ChatView({
 
       <Composer
         busy={busy}
+        draftKey={`chat:${chatId}`}
         onNewChat={onNewChat}
         options={detail.options}
         onOptions={async (o) => {

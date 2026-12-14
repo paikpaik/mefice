@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { recallWork, rememberWork } from "../workMemory";
 import { ChatScreen } from "../chat/ChatScreen";
 import { PmChat } from "./PmChat";
 import { Tasks } from "./Tasks";
@@ -18,13 +19,21 @@ const SEGMENTS: { kind: WorkView["kind"]; label: string; hint: string }[] = [
 
 interface Props {
   initial: WorkView;
+  /** 이 화면을 연 "열기" 번호. 같은 번호로 다시 그려지면(다른 탭에 갔다 오면) 보던 칸을 되살린다 */
+  openNonce: number;
   canIsolate: boolean;
   onGoTeam: () => void;
 }
 
 /** 일: 맡긴 일 전부. 대화 / 이슈 / 팀에게 맡긴 일 / 팀원 작업(결과 적용) */
-export function Work({ initial, canIsolate, onGoTeam }: Props) {
-  const [view, setView] = useState<WorkView & { nonce: number }>({ ...initial, nonce: 0 });
+export function Work({ initial, openNonce, canIsolate, onGoTeam }: Props) {
+  const [view, setView] = useState<WorkView & { nonce: number }>(() => {
+    const saved = recallWork(openNonce);
+    // 대화는 마지막으로 보던 대화로 (대화 화면이 따로 기억한다)
+    if (saved) return { ...saved, id: saved.kind === "chat" ? null : saved.id, nonce: 0 };
+    return { ...initial, nonce: 0 };
+  });
+  useEffect(() => rememberWork(openNonce, { kind: view.kind, id: view.id }), [openNonce, view]);
   const open = (v: WorkView) => setView({ ...v, nonce: Date.now() });
 
   return (

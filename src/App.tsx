@@ -14,6 +14,7 @@ import { ConfirmHost } from "./components/Modal";
 import { useUpdater } from "./updater";
 import { DevModeContext } from "./plain";
 import { applyTheme, loadTheme } from "./theme";
+import { forgetPlace } from "./workMemory";
 import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
 import "./styles.css";
 
@@ -70,6 +71,7 @@ export default function App() {
 
   // 프로젝트를 바꾸면 이전 프로젝트에서 열어 둔 대화·작업을 닫는다
   const changeProject = (p: ProjectView) => {
+    forgetPlace();
     setProject(p);
     setWork({ kind: "chat", id: null, nonce: Date.now() });
   };
@@ -80,6 +82,7 @@ export default function App() {
     const target = { kind: n.target.kind, id: n.target.id };
     try {
       if (n.projectId != null && project && n.projectId !== project.id) {
+        forgetPlace();
         setProject(await api.switchProject(n.projectId));
       }
       setWork({ ...target, nonce: Date.now() });
@@ -171,6 +174,7 @@ export default function App() {
             <Work
               key={work.nonce}
               initial={work}
+              openNonce={work.nonce}
               canIsolate={project.git.isRepo && project.git.head != null}
               onGoTeam={() => setTab("team")}
             />
