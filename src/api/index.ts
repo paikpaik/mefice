@@ -183,6 +183,8 @@ export interface ChatOptions {
   economy: boolean;
   permissionMode: PermissionMode;
   model: string | null;
+  /** 읽기만: 파일 읽기·찾기 도구만 (허락 요청 없이 끝남, 시작 가이드 예시용) */
+  readOnly?: boolean;
 }
 
 export const defaultChatOptions = (): ChatOptions => ({ economy: false, permissionMode: "default", model: null });

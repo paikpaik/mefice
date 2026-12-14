@@ -1686,6 +1686,16 @@ mod live_tests {
             let children = task::list_children(&conn, goal_id).unwrap();
             assert_eq!(children.len(), 1);
             assert_eq!(children[0].agent_id, worker_id);
+
+            // 결과 보고서(S1): 보고 대상 작업이 연결되고, 바뀐 파일이 보인다
+            let report = msgs.last().unwrap().payload.clone().unwrap();
+            println!("한 일: {}\n확인할 것: {}", report["done"], report["checks"]);
+            assert_eq!(report["reportTaskIds"], serde_json::json!([children[0].id]));
+            let rt = crate::report::tasks(&conn, &[children[0].id]).unwrap();
+            println!("보고서 파일: {:?}", rt[0].files);
+            assert!(rt[0].files.iter().any(|f| f.path.ends_with("hello.txt")));
+            let preview = crate::report::read_file(&conn, children[0].id, "hello.txt").unwrap();
+            assert_eq!(preview.content.trim(), "hi");
             assert_eq!(
                 std::fs::read_to_string(env.proj.path().join("hello.txt"))
                     .unwrap()
@@ -1709,6 +1719,196 @@ mod live_tests {
             assert_eq!(
                 pm_runs[1].resume_session_id, pm_runs[0].session_id,
                 "취합은 같은 PM 세션을 이어서"
+            );
+        });
+    }
+
+    /// 통합(S7): 대기 이슈를 시작 → 이슈 브랜치에서 따로 작업 → 확인 대기 → 적용 → 완료, 실제 시간 기록
+    #[test]
+    #[ignore]
+    fn live_이슈_시작부터_완료까지() {
+        let (env, worker_id) = setup(PermissionMode::AcceptEdits);
+        make_git_repo(&env);
+        let repo = env.proj.path().to_path_buf();
+        tauri::async_runtime::block_on(async {
+            let (issue_id, run_id) = {
+                let conn = env.handle.state::<Db>().inner().conn().unwrap();
+                let pid = settings::current_project_id(&conn).unwrap().unwrap();
+                let p = project::get(&conn, pid).unwrap().unwrap();
+                let now = crate::db::now_ms();
+                conn.execute(
+                    "INSERT INTO issues (project_id, number, title, body, approach, done_criteria, paths, size,
+                       estimate_min, estimate_max, agent_id, status, created_at, updated_at)
+                     VALUES (?1, 1, '인사말 파일', 'hello.txt 파일을 만들고 내용은 hello 한 줄로', 'Write 도구로 새 파일을 만든다',
+                       'hello.txt 내용이 hello', '[\"hello.txt\"]', 'small', 1, 3, ?2, 'backlog', ?3, ?3)",
+                    rusqlite::params![p.id, worker_id, now],
+                )
+                .unwrap();
+                let id = conn.last_insert_rowid();
+                let started = crate::issues::start(&conn, &p, id).unwrap();
+                assert_eq!(started.status, "in_progress");
+                let tid = started.task_id.unwrap();
+                (id, task::latest_run(&conn, tid).unwrap().unwrap().id)
+            };
+            env.exec.pump();
+            let r = wait_until(&env, run_id, 180, |r| r.status.is_terminal()).await;
+            assert_eq!(r.status, RunStatus::Succeeded, "{:?}", r.error);
+
+            let conn = env.handle.state::<Db>().inner().conn().unwrap();
+            let pid = settings::current_project_id(&conn).unwrap().unwrap();
+            let board = crate::issues::board(&conn, pid).unwrap();
+            let i = board.issues.iter().find(|i| i.id == issue_id).unwrap();
+            println!("상태 {} · 브랜치 {:?} · 실제 {:?}ms", i.status, i.branch, i.actual_ms);
+            assert_eq!(i.status, "in_review", "따로 작업이 끝나면 확인 대기");
+            assert_eq!(i.branch.as_deref(), Some("mefice/TSK-1"));
+            assert!(!repo.join("hello.txt").exists(), "적용 전에는 내 폴더 그대로");
+
+            let tid = i.task_id.unwrap();
+            crate::workspace::merge(&conn, tid).unwrap();
+            let i = crate::issues::board(&conn, pid)
+                .unwrap()
+                .issues
+                .into_iter()
+                .find(|x| x.id == issue_id)
+                .unwrap();
+            assert_eq!(i.status, "done", "적용하면 완료");
+            assert!(i.actual_ms.is_some_and(|ms| ms > 0));
+            assert_eq!(std::fs::read_to_string(repo.join("hello.txt")).unwrap().trim(), "hello");
+        });
+    }
+
+    /// 통합(첫 실행 안내): 홈 시작 가이드의 예시 — 폴더를 읽기만 하고 요약한다 (승인 요청 없음, 파일 변경 없음).
+    /// 예시 문구는 src/screens/Home.tsx의 onTryExample과 같아야 한다.
+    #[test]
+    #[ignore]
+    fn live_시작_가이드_예시() {
+        use crate::chat::{self, ChatOptions};
+        let (env, _agent) = setup(PermissionMode::Default);
+        let root = env.proj.path().to_path_buf();
+        std::fs::write(root.join("README.md"), "# 가계부 정리\n매달 카드 내역 CSV를 모아 지출을 정리하는 폴더\n").unwrap();
+        std::fs::write(root.join("2026-11.csv"), "날짜,항목,금액\n2026-11-02,점심,9000\n").unwrap();
+        tauri::async_runtime::block_on(async {
+            let run_id = {
+                let conn = env.handle.state::<Db>().inner().conn().unwrap();
+                let pid = settings::current_project_id(&conn).unwrap().unwrap();
+                let p = project::get(&conn, pid).unwrap().unwrap();
+                // 홈의 예시와 같은 설정 (읽기만)
+                let opts = ChatOptions {
+                    model: Some("haiku".into()),
+                    read_only: true,
+                    ..Default::default()
+                };
+                chat::start(
+                    &conn,
+                    &p,
+                    "이 폴더에 어떤 파일들이 있는지 살펴보고, 무엇을 하는 폴더인지 한 장으로 요약해 줘. 파일은 고치지 말고 읽기만 해 줘.",
+                    &opts,
+                    &[],
+                )
+                .unwrap()
+                .1
+                .id
+            };
+            env.exec.pump();
+            let deadline = Instant::now() + Duration::from_secs(180);
+            let mut asked = Vec::new();
+            let r = loop {
+                let r = run(&env, run_id);
+                if r.status == RunStatus::WaitingForInput || r.status.is_terminal() {
+                    break r;
+                }
+                // DB 연결은 읽을 때만 잠깐 잡는다 (잡은 채 기다리면 실행 관리자가 멈춘다)
+                let pending = task::pending_approvals(
+                    &env.handle.state::<Db>().inner().conn().unwrap(),
+                    run_id,
+                )
+                .unwrap();
+                for ap in pending {
+                    asked.push(format!("{} {}", ap.tool_name, ap.tool_input));
+                    env.exec.respond_approval(ap.id, false).unwrap();
+                }
+                assert!(Instant::now() < deadline, "시간 초과: {:?}", r.status);
+                tokio::time::sleep(Duration::from_millis(300)).await;
+            };
+            println!("승인 요청: {asked:#?}");
+            assert_ne!(r.status, RunStatus::Failed, "{:?}", r.error);
+            let evs = events(&env, run_id);
+            assert!(
+                !evs.iter().any(|e| matches!(e, RunEvent::ApprovalRequested { .. })),
+                "읽기만 하는 예시라 사장 확인이 필요 없어야 함"
+            );
+            let answer = evs
+                .iter()
+                .rev()
+                .find_map(|e| match e {
+                    RunEvent::TurnResult { result, .. } => result.clone(),
+                    _ => None,
+                })
+                .unwrap_or_default();
+            println!("요약: {answer}");
+            assert!(answer.contains("가계부") || answer.contains("지출"), "폴더 내용을 읽고 요약");
+            let mut names: Vec<_> = std::fs::read_dir(&root)
+                .unwrap()
+                .map(|e| e.unwrap().file_name().to_string_lossy().to_string())
+                .collect();
+            names.sort();
+            assert_eq!(names, vec!["2026-11.csv", "README.md"], "파일을 만들거나 지우지 않음");
+            env.exec.cancel(run_id).ok();
+        });
+    }
+
+    /// 통합(S6): 예정이 지난 반복 업무가 팀원에게 회차를 맡기고, 회차 날짜를 알아듣고 끝낸다
+    #[test]
+    #[ignore]
+    fn live_반복_업무_회차() {
+        let (env, worker_id) = setup(PermissionMode::AcceptEdits);
+        tauri::async_runtime::block_on(async {
+            let routine_id = {
+                let conn = env.handle.state::<Db>().inner().conn().unwrap();
+                let pid = settings::current_project_id(&conn).unwrap().unwrap();
+                let r = crate::routines::create(
+                    &conn,
+                    pid,
+                    &crate::routines::RoutineInput {
+                        title: "날짜 기록".into(),
+                        prompt: "이번 회차 날짜를 today.txt 파일에 YYYY-MM-DD 형식 한 줄로 써. 다른 내용은 쓰지 마.".into(),
+                        agent_id: Some(worker_id),
+                        schedule: crate::routines::Schedule {
+                            kind: "daily".into(),
+                            weekday: 0,
+                            day: 1,
+                            hour: 9,
+                            minute: 0,
+                        },
+                        enabled: true,
+                    },
+                )
+                .unwrap();
+                // 앱이 꺼져 있던 사이 예정 시각이 지났다고 가정
+                conn.execute("UPDATE routines SET next_run_at = 1 WHERE id = ?1", [r.id])
+                    .unwrap();
+                let tick = crate::routines::tick(&conn);
+                assert!(tick.started && tick.failed.is_empty());
+                r.id
+            };
+            env.exec.pump();
+            let run_id = {
+                let conn = env.handle.state::<Db>().inner().conn().unwrap();
+                let r = crate::routines::get(&conn, routine_id).unwrap();
+                assert_eq!(r.last_kind.as_deref(), Some("task"));
+                assert!(r.next_run_at.unwrap() > crate::db::now_ms(), "다음 회차로 넘어감");
+                task::latest_run(&conn, r.last_task_id.unwrap()).unwrap().unwrap().id
+            };
+            let r = wait_until(&env, run_id, 180, |r| r.status.is_terminal()).await;
+            assert_eq!(r.status, RunStatus::Succeeded, "{:?}", r.error);
+            let today = chrono::Local::now().format("%Y-%m-%d").to_string();
+            let body = std::fs::read_to_string(env.proj.path().join("today.txt")).unwrap();
+            println!("today.txt: {body:?}");
+            assert_eq!(body.trim(), today, "회차 날짜를 프롬프트에서 알아듣는다");
+            let conn = env.handle.state::<Db>().inner().conn().unwrap();
+            assert_eq!(
+                crate::routines::get(&conn, routine_id).unwrap().last_status.as_deref(),
+                Some("succeeded")
             );
         });
     }

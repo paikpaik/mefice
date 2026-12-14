@@ -28,6 +28,9 @@ pub struct ChatOptions {
     pub permission_mode: PermissionMode,
     /// 비우면 런타임 기본 모델
     pub model: Option<String>,
+    /// 읽기만: 파일 읽기·찾기 도구만 준다 (승인이 필요한 도구가 없어 사장 확인 없이 끝난다).
+    /// 시작 가이드 예시처럼 처음 쓰는 사람에게 허락 요청이 뜨면 안 되는 대화에 쓴다.
+    pub read_only: bool,
 }
 
 impl Default for ChatOptions {
@@ -36,6 +39,7 @@ impl Default for ChatOptions {
             economy: false,
             permission_mode: PermissionMode::Default,
             model: None,
+            read_only: false,
         }
     }
 }
@@ -84,6 +88,10 @@ fn config(project: &Project, opts: &ChatOptions, conn: &Connection) -> AppResult
         };
     }
     c.full_settings = !opts.economy;
+    if opts.read_only {
+        c.full_settings = false; // --tools로 제한해야 다른 도구가 열리지 않는다
+        c.tools = ["Read", "Glob", "Grep"].map(String::from).to_vec();
+    }
     c.keep_alive = true;
     c.stream_partial = true;
     c.permission_mode = opts.permission_mode;
@@ -443,6 +451,21 @@ mod tests {
         assert_eq!(t.isolation, task::ISOLATION_NONE);
         // 어시스턴트는 위임 대상이 아니다
         assert!(agent::list_workers(&conn).unwrap().is_empty());
+    }
+
+    #[test]
+    fn 읽기만_대화는_읽기_도구로만_제한한다() {
+        let db = Db::open_in_memory().unwrap();
+        let conn = db.conn().unwrap();
+        let (p, _d) = project(&conn);
+        let opts = ChatOptions {
+            read_only: true,
+            ..Default::default()
+        };
+        let (t, r) = start(&conn, &p, "이 폴더 요약", &opts, &[]).unwrap();
+        assert!(!r.config.full_settings, "--tools로 제한해야 다른 도구가 안 열린다");
+        assert_eq!(r.config.tools, vec!["Read", "Glob", "Grep"]);
+        assert!(options_of(&t).read_only, "다시 이어서 실행해도 읽기만");
     }
 
     #[test]

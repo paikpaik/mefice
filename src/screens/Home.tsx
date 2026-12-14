@@ -160,7 +160,8 @@ export function Home({ onOpen, onTeam }: { onOpen: (v: WorkView) => void; onTeam
         onTryExample={async () => {
           const id = await api.startChat(
             "이 폴더에 어떤 파일들이 있는지 살펴보고, 무엇을 하는 폴더인지 한 장으로 요약해 줘. 파일은 고치지 말고 읽기만 해 줘.",
-            defaultChatOptions(),
+            // 처음 쓰는 사람에게 허락 요청이 뜨지 않게 읽기 도구만 (src-tauri live_시작_가이드_예시와 같은 설정)
+            { ...defaultChatOptions(), readOnly: true },
           );
           onOpen({ kind: "chat", id });
         }}
