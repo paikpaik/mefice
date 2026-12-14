@@ -19,6 +19,7 @@ import {
 import { Composer } from "../chat/Composer";
 import { Character } from "../office/Character";
 import { MemoryNotes } from "../components/MemoryNotes";
+import { StartGuide, type GuideProgress } from "../components/StartGuide";
 import { fmtCost } from "../components/Usage";
 import type { WorkView } from "./Work";
 
@@ -97,6 +98,7 @@ export function Home({ onOpen, onTeam }: { onOpen: (v: WorkView) => void; onTeam
   const [items, setItems] = useState<Item[]>([]);
   const [options, setOptions] = useState<ChatOptions>(defaultChatOptions);
   const [error, setError] = useState<string | null>(null);
+  const [guide, setGuide] = useState<GuideProgress>({ loaded: false, hasWorker: false, hasTask: false, hasResult: false });
 
   const load = useCallback(
     () =>
@@ -116,6 +118,15 @@ export function Home({ onOpen, onTeam }: { onOpen: (v: WorkView) => void; onTeam
           setDash(d);
           setWeekCost(usage.totals.costUsd);
           setItems([...chats.map(chatItem), ...goals.map(goalItem)].sort((a, b) => b.at - a.at));
+          setGuide({
+            loaded: true,
+            hasWorker: office.some((o) => o.agent.kind === "worker"),
+            hasTask: chats.length + goals.length > 0,
+            // 대화는 답을 마치면 다음 말을 기다리는 상태가 된다
+            hasResult:
+              chats.some((c) => c.status === "succeeded" || c.status === "waiting_for_input") ||
+              goals.some((g) => g.latestRun?.status === "succeeded"),
+          });
         })
         .catch((e) => setError(errorMessage(e))),
     [],
@@ -143,6 +154,20 @@ export function Home({ onOpen, onTeam }: { onOpen: (v: WorkView) => void; onTeam
 
   return (
     <div className="home">
+      <StartGuide
+        progress={guide}
+        onHire={onTeam}
+        onTryExample={async () => {
+          const id = await api.startChat(
+            "이 폴더에 어떤 파일들이 있는지 살펴보고, 무엇을 하는 폴더인지 한 장으로 요약해 줘. 파일은 고치지 말고 읽기만 해 줘.",
+            defaultChatOptions(),
+          );
+          onOpen({ kind: "chat", id });
+        }}
+        onOpenResult={() => items[0] && onOpen(items[0].view)}
+        onIssues={() => onOpen({ kind: "issues", id: null })}
+        onRoutines={() => onOpen({ kind: "routines", id: null })}
+      />
       <section className="home-ask">
         <span className="sticker" aria-hidden>
           새 업무
