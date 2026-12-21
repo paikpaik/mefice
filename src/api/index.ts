@@ -838,7 +838,10 @@ export const api = {
   /** 실패한 이슈의 사유 목록을 돌려준다 (나머지는 시작됨) */
   startIssues: (ids: number[]) => invoke<string[]>("start_issues", { ids }),
   setIssueStatus: (id: number, status: IssueStatus) => invoke<Issue>("set_issue_status", { id, status }),
-  setIssuePrefix: (prefix: string) => invoke<string>("set_issue_prefix", { prefix }),
+  /** 프로젝트의 이슈 번호 접두어 (정하지 않았으면 TSK) */
+  getIssuePrefix: (projectId: number) => invoke<string>("get_issue_prefix", { projectId }),
+  /** 영문·숫자 1~8자, 대문자로 저장된다. 저장된 값을 돌려준다 */
+  setIssuePrefix: (projectId: number, prefix: string) => invoke<string>("set_issue_prefix", { projectId, prefix }),
   getDashboard: (todayMs: number, weekMs: number) => invoke<Dashboard>("get_dashboard", { todayMs, weekMs }),
   getMemoryNotes: () => invoke<MemoryNote[]>("get_memory_notes"),
   markMemoryNotesSeen: (ids: number[]) => invoke<void>("mark_memory_notes_seen", { ids }),

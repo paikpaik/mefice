@@ -176,6 +176,7 @@ pub fn run() {
             commands::delete_issue,
             commands::start_issues,
             commands::set_issue_status,
+            commands::get_issue_prefix,
             commands::set_issue_prefix,
             commands::get_memory_notes,
             commands::mark_memory_notes_seen,

@@ -916,9 +916,19 @@ pub async fn set_issue_status(
     crate::issues::set_status(&*db.conn()?, id, &status)
 }
 
+/// 프로젝트의 이슈 번호 앞글자 (정하지 않았으면 TSK)
 #[tauri::command]
-pub async fn set_issue_prefix(db: State<'_, Db>, prefix: String) -> AppResult<String> {
-    crate::issues::set_prefix(&*db.conn()?, &prefix)
+pub async fn get_issue_prefix(db: State<'_, Db>, project_id: i64) -> AppResult<String> {
+    crate::issues::prefix(&*db.conn()?, project_id)
+}
+
+#[tauri::command]
+pub async fn set_issue_prefix(
+    db: State<'_, Db>,
+    project_id: i64,
+    prefix: String,
+) -> AppResult<String> {
+    crate::issues::set_prefix(&*db.conn()?, project_id, &prefix)
 }
 
 /// 사장 대시보드 (S4). 기준 시각은 화면이 사용자 시간대로 계산해 넘긴다
