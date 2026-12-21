@@ -1,6 +1,6 @@
 [package]
 name = "mefice"
-version = "0.2.0"
+version = "0.2.1"
 description = "Mefice (미피스) — 로컬 AI 개발팀 데스크톱 앱"
 authors = []
 license = "MIT"
