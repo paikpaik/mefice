@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { RequestCard } from "../chat/RequestCards";
+import { pressable } from "../a11y";
 import { Modal } from "../components/Modal";
 import { listen } from "@tauri-apps/api/event";
 import {
@@ -99,7 +100,7 @@ export function Tasks({ onGoTeam, focusTaskId = null, canIsolate }: Props) {
             <li
               key={t.id}
               className={`task-item ${selected === t.id ? "active" : ""}`}
-              onClick={() => setSelected(t.id)}
+              {...pressable(() => setSelected(t.id), selected === t.id)}
             >
               <div className="task-title">{t.title}</div>
               <div className="row small">

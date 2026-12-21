@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
+import { pressable } from "../a11y";
 import {
   ALL_TOOLS,
   api,
@@ -63,7 +64,7 @@ export function PmChat({ initialGoalId = null, onOpenTask, onGoTeam }: Props) {
           <div
             key={g.id}
             className={`goal-item ${selected === g.id ? "active" : ""}`}
-            onClick={() => setSelected(g.id)}
+            {...pressable(() => setSelected(g.id), selected === g.id)}
           >
             <div className="task-title">{g.title}</div>
             <div className="row small">
@@ -297,7 +298,7 @@ function HireCard({ hire }: { hire: NonNullable<PmDecision["hire"]> }) {
 
 function ChildCard({ task, onOpen }: { task: TaskSummary; onOpen: () => void }) {
   return (
-    <div className="child" onClick={onOpen}>
+    <div className="child" {...pressable(onOpen)}>
       <span className="muted small">#{task.id}</span>
       <span className="task-title">
         {task.title}

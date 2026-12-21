@@ -656,7 +656,11 @@ pub fn create_direct(conn: &Connection, project_id: i64, text: &str) -> AppResul
 /// 초안·대기 이슈를 지운다 (시작한 이슈는 취소로)
 pub fn delete(conn: &Connection, id: i64) -> AppResult<()> {
     let i = get(conn, id)?;
-    editable(&i)?;
+    // 시작한 적 없이 취소한 이슈도 지울 수 있다 (대기 → 이슈 취소 → 완전히 지우기)
+    let never_started = i.status == "canceled" && i.task_id.is_none();
+    if !never_started {
+        editable(&i)?;
+    }
     conn.execute("DELETE FROM issues WHERE id = ?1", [id])?;
     Ok(())
 }
@@ -1133,6 +1137,28 @@ mod tests {
             !get(&conn, i.id).unwrap().merged_to_main,
             "예전 [TSK-1] 커밋을 새 이슈의 작업으로 보면 안 된다"
         );
+    }
+
+    #[test]
+    fn 시작하지_않고_취소한_이슈는_지울_수_있다() {
+        let db = Db::open_in_memory().unwrap();
+        let conn = db.conn().unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let p = crate::project::upsert(&conn, dir.path()).unwrap();
+        let a = create_direct(&conn, p.id, "안 할 일").unwrap();
+        set_status(&conn, a.id, "canceled").unwrap();
+        delete(&conn, a.id).unwrap();
+        assert!(get(&conn, a.id).is_err());
+
+        // 작업 기록이 있는(시작했던) 취소 이슈는 지우지 않는다
+        let b = create_direct(&conn, p.id, "하다 만 일").unwrap();
+        let t = task::create_task(&conn, p.id, worker(&conn).id, "하다 만 일").unwrap();
+        conn.execute(
+            "UPDATE issues SET status = 'canceled', task_id = ?1 WHERE id = ?2",
+            params![t.id, b.id],
+        )
+        .unwrap();
+        assert!(delete(&conn, b.id).is_err());
     }
 
     #[test]
