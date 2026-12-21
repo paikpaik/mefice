@@ -147,20 +147,30 @@ pub struct IssueBoard {
     pub last_draft: Option<DraftState>,
 }
 
-pub fn prefix(conn: &Connection) -> AppResult<String> {
-    Ok(settings::get_raw(conn, KEY_PREFIX)?
-        .filter(|p| !p.trim().is_empty())
-        .unwrap_or_else(|| DEFAULT_PREFIX.into()))
+/// 프로젝트마다 따로 둔다 (Linear의 팀 키처럼): `issue_prefix:<프로젝트 id>`.
+/// 정하지 않은 프로젝트는 예전 전체 설정(`issue_prefix`), 그것도 없으면 TSK.
+fn prefix_key(project_id: i64) -> String {
+    format!("{KEY_PREFIX}:{project_id}")
 }
 
-pub fn set_prefix(conn: &Connection, p: &str) -> AppResult<String> {
+pub fn prefix(conn: &Connection, project_id: i64) -> AppResult<String> {
+    let stored = |key: &str| -> AppResult<Option<String>> {
+        Ok(settings::get_raw(conn, key)?.filter(|p| !p.trim().is_empty()))
+    };
+    Ok(match stored(&prefix_key(project_id))? {
+        Some(p) => p,
+        None => stored(KEY_PREFIX)?.unwrap_or_else(|| DEFAULT_PREFIX.into()),
+    })
+}
+
+pub fn set_prefix(conn: &Connection, project_id: i64, p: &str) -> AppResult<String> {
     let p = p.trim().to_uppercase();
     if p.is_empty() || p.len() > 8 || !p.chars().all(|c| c.is_ascii_alphanumeric()) {
         return Err(AppError::InvalidInput(
-            "이슈 접두어는 영문·숫자 1~8자로 정해 주세요 (예: TSK)".into(),
+            "이슈 번호 앞글자는 영문·숫자 1~8자로 정해 주세요 (예: TSK)".into(),
         ));
     }
-    settings::set_raw(conn, KEY_PREFIX, &p)?;
+    settings::set_raw(conn, &prefix_key(project_id), &p)?;
     Ok(p)
 }
 
@@ -276,21 +286,21 @@ pub fn get(conn: &Connection, id: i64) -> AppResult<Issue> {
         .query_row("SELECT * FROM issues WHERE id = ?1", [id], issue_from_row)
         .optional()?
         .ok_or_else(|| AppError::NotFound(format!("이슈 #{id}")))?;
-    enrich(conn, &prefix(conn)?, i)
+    enrich(conn, &prefix(conn, i.project_id)?, i)
 }
 
 /// 이슈로 시작한 작업의 브랜치 이름 (작업 공간 준비 때 사용)
 /// 이슈로 시작한 작업이면 그 이슈 번호 (`TSK-1`)
 pub fn key_for_task(conn: &Connection, task_id: i64) -> AppResult<Option<String>> {
-    let n: Option<i64> = conn
+    let row: Option<(i64, i64)> = conn
         .query_row(
-            "SELECT number FROM issues WHERE task_id = ?1 AND number IS NOT NULL",
+            "SELECT project_id, number FROM issues WHERE task_id = ?1 AND number IS NOT NULL",
             [task_id],
-            |r| r.get(0),
+            |r| Ok((r.get(0)?, r.get(1)?)),
         )
         .optional()?;
-    Ok(match n {
-        Some(n) => Some(format!("{}-{n}", prefix(conn)?)),
+    Ok(match row {
+        Some((project_id, n)) => Some(format!("{}-{n}", prefix(conn, project_id)?)),
         None => None,
     })
 }
@@ -306,7 +316,7 @@ type CalibRow = (i64, Option<String>, Option<i64>, i64, i64);
 
 /// 완료된 이슈의 예상 vs 실제 (최근 10개). 다음 추정 보정용
 fn calibration(conn: &Connection, project_id: i64) -> AppResult<String> {
-    let p = prefix(conn)?;
+    let p = prefix(conn, project_id)?;
     let mut stmt = conn.prepare(
         "SELECT i.number, a.name, i.estimate_min, i.estimate_max, i.task_id FROM issues i
          LEFT JOIN agents a ON a.id = i.agent_id
@@ -506,7 +516,7 @@ pub fn sync(conn: &Connection, project_id: i64) -> AppResult<()> {
 
 pub fn board(conn: &Connection, project_id: i64) -> AppResult<IssueBoard> {
     sync(conn, project_id)?;
-    let p = prefix(conn)?;
+    let p = prefix(conn, project_id)?;
     let raw: Vec<Issue> = conn
         .prepare(
             "SELECT * FROM issues WHERE project_id = ?1
@@ -1129,9 +1139,33 @@ mod tests {
     fn 접두어는_영문_숫자만() {
         let db = Db::open_in_memory().unwrap();
         let conn = db.conn().unwrap();
-        assert_eq!(prefix(&conn).unwrap(), "TSK");
-        assert_eq!(set_prefix(&conn, " web ").unwrap(), "WEB");
-        assert!(set_prefix(&conn, "한글").is_err());
-        assert!(set_prefix(&conn, "").is_err());
+        assert_eq!(prefix(&conn, 1).unwrap(), "TSK");
+        assert_eq!(set_prefix(&conn, 1, " web ").unwrap(), "WEB");
+        assert!(set_prefix(&conn, 1, "한글").is_err());
+        assert!(set_prefix(&conn, 1, "").is_err());
+        assert!(set_prefix(&conn, 1, "TOOLONG12").is_err(), "8자까지");
+        assert_eq!(prefix(&conn, 1).unwrap(), "WEB", "실패한 값은 저장하지 않는다");
+    }
+
+    #[test]
+    fn 접두어는_프로젝트마다_따로() {
+        let db = Db::open_in_memory().unwrap();
+        let conn = db.conn().unwrap();
+        let (d1, d2) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let p1 = crate::project::upsert(&conn, d1.path()).unwrap();
+        let p2 = crate::project::upsert(&conn, d2.path()).unwrap();
+        let a = create_direct(&conn, p1.id, "가").unwrap();
+        let b = create_direct(&conn, p2.id, "나").unwrap();
+
+        set_prefix(&conn, p1.id, "web").unwrap();
+        assert_eq!(get(&conn, a.id).unwrap().key.as_deref(), Some("WEB-1"), "이미 있는 이슈도 새 앞글자로");
+        assert_eq!(get(&conn, b.id).unwrap().key.as_deref(), Some("TSK-1"), "다른 프로젝트는 그대로");
+        assert_eq!(board(&conn, p1.id).unwrap().prefix, "WEB");
+        assert_eq!(board(&conn, p2.id).unwrap().prefix, "TSK");
+
+        // 예전 전체 설정은 따로 정하지 않은 프로젝트의 기본값으로 남는다
+        settings::set_raw(&conn, KEY_PREFIX, "OLD").unwrap();
+        assert_eq!(prefix(&conn, p2.id).unwrap(), "OLD");
+        assert_eq!(prefix(&conn, p1.id).unwrap(), "WEB");
     }
 }

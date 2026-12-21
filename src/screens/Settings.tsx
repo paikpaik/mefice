@@ -193,8 +193,77 @@ function ProjectSection({ project, onChange }: { project: ProjectView; onChange:
         </button>
         {status && <span className="muted">{status}</span>}
       </div>
+
+      <IssuePrefixField projectId={project.id} />
       </div>
     </section>
+  );
+}
+
+/** 이슈 번호 접두어 (TSK-1의 TSK). 프로젝트마다 따로 */
+function IssuePrefixField({ projectId }: { projectId: number }) {
+  const [saved, setSaved] = useState<string | null>(null);
+  const [value, setValue] = useState("");
+  const [status, setStatus] = useState<string | null>(null);
+
+  useEffect(() => {
+    setStatus(null);
+    api
+      .getIssuePrefix(projectId)
+      .then((p) => {
+        setSaved(p);
+        setValue(p);
+      })
+      .catch((e) => setStatus(errorMessage(e)));
+  }, [projectId]);
+
+  const next = value.trim().toUpperCase();
+  const valid = /^[A-Z0-9]{1,8}$/.test(next);
+  const dirty = saved !== null && next !== saved;
+
+  async function save() {
+    try {
+      const p = await api.setIssuePrefix(projectId, next);
+      setSaved(p);
+      setValue(p);
+      setStatus("저장됨");
+    } catch (e) {
+      setStatus(errorMessage(e));
+    }
+  }
+
+  return (
+    <div className="field issue-prefix">
+      <span>이슈 번호 앞글자</span>
+      <small className="muted">
+        이 폴더의 이슈가 <strong className="mono">{valid ? next : saved ?? "TSK"}-1</strong>처럼 표시돼요. 영문·숫자 1~8자.
+        바꾸면 이미 있는 이슈 번호도 새 앞글자로 보이고, 이미 만든 작업 브랜치 이름은 그대로예요.
+      </small>
+      <div className="row">
+        <input
+          className="mono"
+          value={value}
+          maxLength={8}
+          placeholder="TSK"
+          aria-label="이슈 번호 앞글자"
+          onChange={(e) => {
+            setValue(e.target.value.toUpperCase());
+            setStatus(null);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && dirty && valid) save();
+          }}
+        />
+        <button className="primary" onClick={save} disabled={!dirty || !valid}>
+          앞글자 저장
+        </button>
+        {status ? (
+          <span className="muted">{status}</span>
+        ) : (
+          value.trim() && !valid && <span className="error small">영문·숫자 1~8자로 적어 주세요</span>
+        )}
+      </div>
+    </div>
   );
 }
 
