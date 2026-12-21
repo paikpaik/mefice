@@ -98,11 +98,16 @@ pub fn is_ancestor(repo: &Path, commit: &str, branch: &str) -> bool {
     exec(repo, &["merge-base", "--is-ancestor", commit, branch]).is_ok_and(|o| o.code == 0)
 }
 
-/// 브랜치의 최근 커밋 제목 (최신순)
-pub fn recent_subjects(repo: &Path, branch: &str, n: usize) -> Vec<String> {
-    run(repo, &["log", branch, "--format=%s", "-n", &n.to_string()])
-        .map(|s| s.lines().map(String::from).collect())
-        .unwrap_or_default()
+/// 브랜치에서 `since_ms` 이후에 커밋된 것들의 제목 (최신순, 최대 n개).
+/// 커밋 시각(committer date) 기준이라 rebase·cherry-pick으로 다시 만든 커밋도 놓치지 않는다.
+pub fn subjects_since(repo: &Path, branch: &str, since_ms: i64, n: usize) -> Vec<String> {
+    let since = format!("--since=@{}", since_ms / 1000);
+    run(
+        repo,
+        &["log", branch, &since, "--format=%s", "-n", &n.to_string()],
+    )
+    .map(|s| s.lines().map(String::from).collect())
+    .unwrap_or_default()
 }
 
 pub fn worktree_add(repo: &Path, path: &Path, branch: &str, base: &str) -> AppResult<()> {
