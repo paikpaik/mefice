@@ -1,5 +1,6 @@
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { DevModeContext } from "../plain";
+import { pressable } from "../a11y";
 import { askConfirm } from "../components/Modal";
 import { listen } from "@tauri-apps/api/event";
 import {
@@ -72,7 +73,11 @@ export function ChatScreen({ initialChatId = null, onHandoff }: ScreenProps) {
           + 새 대화
         </button>
         {chats.map((c) => (
-          <div key={c.id} className={`goal-item ${selected === c.id ? "active" : ""}`} onClick={() => setSelected(c.id)}>
+          <div
+            key={c.id}
+            className={`goal-item ${selected === c.id ? "active" : ""}`}
+            {...pressable(() => setSelected(c.id), selected === c.id)}
+          >
             <div className="task-title">{c.title}</div>
             <div className="small muted">
               {c.status === "running" || c.status === "waiting_for_approval" ? "응답 중" : new Date(c.updatedAt).toLocaleString()}

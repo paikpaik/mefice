@@ -44,6 +44,16 @@
   --shadow-card: none;
   --ring: 0 0 0 3px color-mix(in srgb, var(--brand) 55%, transparent);
 
+  /* 움직임 (Emil Kowalski 기준): 나타나고 사라질 때는 강한 ease-out, 색 바뀜은 ease.
+     자주 누르는 것은 짧게, 모달처럼 가끔 뜨는 것만 조금 길게. 탭 같은 장난스러운 곳만 살짝 튄다. */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-pop: cubic-bezier(0.2, 0.9, 0.3, 1.2);
+  --dur-press: 100ms;  /* 버튼 누름·테두리 */
+  --dur-quick: 160ms;  /* 탭 들썩임 */
+  --dur-modal: 180ms;  /* 모달 등장 */
+  --dur-panel: 220ms;  /* 파일철 본문 바뀜 */
+  --dur-progress: 300ms; /* 진행 막대 */
+
   --font-body: "Pretendard Variable", Pretendard, -apple-system, "Apple SD Gothic Neo", sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
 
@@ -179,7 +189,9 @@ button {
   font-weight: 700;
   font-size: 13px;
   cursor: pointer;
-  transition: background 0.1s, border-color 0.1s, color 0.1s, transform 0.08s, box-shadow 0.08s;
+  transition:
+    background var(--dur-press) ease, border-color var(--dur-press) ease, color var(--dur-press) ease,
+    transform var(--dur-press) var(--ease-out), box-shadow var(--dur-press) var(--ease-out);
 }
 button:hover:not(:disabled) { border-color: var(--ink); }
 button:active:not(:disabled) { background: var(--sunken); }
@@ -205,7 +217,7 @@ select, textarea, input:not([type="checkbox"]):not([type="radio"]) {
   border: 1.5px solid var(--line-strong);
   border-radius: var(--radius-sm);
   padding: 7px 10px;
-  transition: border-color 0.1s, box-shadow 0.1s;
+  transition: border-color var(--dur-press) ease, box-shadow var(--dur-press) ease;
 }
 select:hover, textarea:hover, input:not([type="checkbox"]):not([type="radio"]):hover { border-color: var(--faint); }
 textarea:focus, input:focus, select:focus { border-color: var(--ink); }
@@ -349,7 +361,7 @@ button.chip { cursor: pointer; }
 .project-folder { display: flex; flex-direction: column; }
 .folder-body {
   background: var(--surface); border: 2px solid var(--edge); border-top: none; border-radius: 0 0 var(--radius) var(--radius);
-  padding: 16px 20px 18px; animation: folder-in 0.22s ease-out;
+  padding: 16px 20px 18px; animation: folder-in var(--dur-panel) var(--ease-out);
 }
 @keyframes folder-in { from { opacity: 0.4; transform: translateY(6px); } }
 .folder-tabs {
@@ -368,7 +380,7 @@ button.chip { cursor: pointer; }
   color: var(--text); font-weight: 800; font-size: 13px;
   /* 평소엔 본문 뒤에 꽂혀 윗부분만 보인다 */
   transform: translateY(14px);
-  transition: transform 0.16s cubic-bezier(0.2, 0.9, 0.3, 1.2), background 0.12s;
+  transition: transform var(--dur-quick) var(--ease-pop), background var(--dur-quick) ease;
 }
 .folder-tab:hover:not(:disabled) { transform: translateY(5px); border-color: var(--edge); background: color-mix(in srgb, var(--folder) 60%, var(--surface)); }
 .folder-tab.current, .folder-tab.current:hover:not(:disabled) {
@@ -382,10 +394,12 @@ button.chip { cursor: pointer; }
 .folder-tab.add:hover:not(:disabled) { background: var(--brand-soft); color: var(--text); }
 .folder-more { align-self: flex-start; margin-top: 12px; font-size: 12px; font-weight: 800; color: var(--muted); padding: 0 4px; }
 .folder-error { align-self: center; margin-left: 8px; white-space: nowrap; }
+/* 움직임 줄이기: 위치 이동은 빼고, 무엇이 바뀌었는지 알 수 있게 색·투명도 변화는 남긴다 */
 @media (prefers-reduced-motion: reduce) {
-  .folder-tab { transition: none; }
-  .folder-body { animation: none; }
+  .folder-tab { transition: background var(--dur-quick) ease; }
+  .folder-body { animation-name: fade-in; }
 }
+@keyframes fade-in { from { opacity: 0; } }
 
 /* ---------- 카드·폼 ---------- */
 .card {
@@ -505,7 +519,7 @@ button.chip { cursor: pointer; }
 /* 닫힌 가이드 다시 열기: 홈 맨 위 오른쪽에 한 줄만, 아래 카드와 간격을 좁힌다 */
 .start-guide-reopen { align-self: flex-end; margin-bottom: -16px; }
 .start-guide-bar { flex: 1; max-width: 220px; height: 8px; border-radius: 999px; background: var(--sunken); overflow: hidden; border: 1.5px solid var(--edge); }
-.start-guide-bar span { display: block; height: 100%; background: var(--brand); transition: width 0.3s ease; }
+.start-guide-bar span { display: block; height: 100%; background: var(--brand); transition: width var(--dur-progress) var(--ease-out); }
 .start-steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
 .start-steps li {
   display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 10px 12px;
@@ -712,7 +726,9 @@ button.stat:active:not(:disabled) { background: var(--surface); transform: none;
 @keyframes pulse { 50% { transform: scale(1.15); } }
 @media (prefers-reduced-motion: reduce) {
   .char-body, .leg-l, .leg-r, .arms, .bubble-question, .bubble-error, .live-dot, .activity, .crew-stage svg { animation: none !important; }
-  button { transition: none; }
+  /* 버튼은 들썩임(transform)만 빼고 색 변화는 남긴다 */
+  button { transition-property: background, border-color, color, box-shadow; }
+  button.primary:hover:not(:disabled), button.primary:active:not(:disabled) { transform: none; }
 }
 
 .agent-panel {
@@ -772,7 +788,7 @@ button.stat:active:not(:disabled) { background: var(--surface); transform: none;
   width: min(560px, calc(100vw - 32px)); max-height: calc(100vh - 48px);
   background: var(--surface); border: 2px solid var(--edge);
   border-radius: 18px; padding: 18px 22px 20px; display: flex; flex-direction: column; gap: 12px; box-shadow: var(--pop);
-  outline: none; animation: modal-in 0.14s ease-out;
+  outline: none; animation: modal-in var(--dur-modal) var(--ease-out);
 }
 @keyframes modal-in { from { opacity: 0; transform: translateY(8px) scale(0.98); } }
 .modal-sm { width: min(440px, calc(100vw - 32px)); }
@@ -787,7 +803,8 @@ button.stat:active:not(:disabled) { background: var(--surface); transform: none;
 .modal-body { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 10px; margin: 0 -6px; padding: 2px 6px; }
 .modal-foot { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; border-top: 1.5px solid var(--line); padding-top: 12px; }
 .modal-foot .push-left { margin-right: auto; }
-@media (prefers-reduced-motion: reduce) { .modal { animation: none; } }
+/* 움직임 줄이기: 떠오르는 움직임 없이 나타나기만 */
+@media (prefers-reduced-motion: reduce) { .modal { animation-name: fade-in; } }
 
 /* ---------- 대화 ---------- */
 .chat { display: grid; grid-template-columns: 250px 1fr; gap: 14px; height: 100%; }

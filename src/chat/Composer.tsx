@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { getDraft, setDraft } from "../workMemory";
+import { isModalOpen } from "../components/Modal";
 import {
   api,
   errorMessage,
@@ -95,7 +96,8 @@ export function Composer({ busy, options, onOptions, onSend, onStop, onNewChat, 
   useEffect(() => {
     if (!busy || !onStop) return;
     const h = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !popup) onStop();
+      // 모달이 떠 있으면 Esc는 모달 닫기다
+      if (e.key === "Escape" && !popup && !isModalOpen()) onStop();
     };
     window.addEventListener("keydown", h);
     return () => window.removeEventListener("keydown", h);

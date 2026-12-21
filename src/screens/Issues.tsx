@@ -19,12 +19,22 @@ import { DiffPanel } from "../components/DiffPanel";
 
 const SIZE_LABEL: Record<IssueSize, string> = { small: "작음", medium: "보통", large: "큼" };
 
-const COLUMNS: { status: IssueStatus; label: string; dev: string; hint: string }[] = [
+/** hint는 모두에게, devHint는 개발자 모드에서 (main·브랜치 같은 말은 개발자에게만) */
+const COLUMNS: { status: IssueStatus; label: string; dev: string; hint: string; devHint?: string }[] = [
   { status: "backlog", label: "대기", dev: "Backlog", hint: "정리해 둔 일. 골라서 시작해요" },
   { status: "in_progress", label: "진행 중", dev: "In Progress", hint: "팀원이나 대화로 작업 중" },
-  { status: "in_review", label: "확인 대기", dev: "In Review", hint: "작업 끝. 확인하고 main에 병합하면 완료" },
-  { status: "done", label: "완료", dev: "Done", hint: "main에 병합하고 완료한 일" },
+  {
+    status: "in_review",
+    label: "확인 대기",
+    dev: "In Review",
+    hint: "작업 끝. 확인하고 내 폴더에 반영하면 완료",
+    devHint: "작업 끝. 확인하고 main에 병합하면 완료",
+  },
+  { status: "done", label: "완료", dev: "Done", hint: "내 폴더에 반영하고 완료한 일", devHint: "main에 병합하고 완료한 일" },
 ];
+
+/** 작업이 기본 브랜치(main)에 들어갔다는 말. 개발자가 아니면 "내 폴더에 반영" */
+const mergedWord = (dev: boolean) => (dev ? "main에 병합됐어요" : "내 폴더에 반영됐어요");
 
 const STATUS_LABEL: Record<IssueStatus, string> = {
   draft: "초안",
@@ -159,7 +169,9 @@ export function Issues({
         <div>
           <h2 className="display">이슈</h2>
           <p className="muted small">
-            할 일을 이슈로 쌓아 두고 하나씩 진행해요. 이슈마다 따로 작업 공간(이슈 브랜치)에서 작업하고, 확인한 뒤 main에 병합하면 완료돼요.
+            {dev
+              ? "할 일을 이슈로 쌓아 두고 하나씩 진행해요. 이슈마다 따로 작업 공간(이슈 브랜치)에서 작업하고, 확인한 뒤 main에 병합하면 완료돼요."
+              : "할 일을 이슈로 쌓아 두고 하나씩 진행해요. 이슈마다 내 폴더와 따로 떨어진 곳에서 작업하고, 확인한 뒤 내 폴더에 반영하면 완료돼요."}
           </p>
         </div>
         <button className="primary" onClick={() => setAsking(true)}>
@@ -232,7 +244,7 @@ export function Issues({
       {merged.map((i) => (
         <div key={i.id} className="issue-merged-ask">
           <span>
-            <span className="issue-key mono">{i.key}</span> {i.title} — main에 병합됐어요. <strong>완료로 바꿀까요?</strong>
+            <span className="issue-key mono">{i.key}</span> {i.title} — {mergedWord(dev)}. <strong>완료로 바꿀까요?</strong>
           </span>
           <button className="small-btn" onClick={() => setOpen(i.id)}>
             자세히
@@ -248,7 +260,7 @@ export function Issues({
           const list = byStatus(c.status);
           return (
             <section key={c.status} className={`kanban-col col-${c.status}`}>
-              <h3 className="kanban-title" title={c.hint}>
+              <h3 className="kanban-title" title={dev ? (c.devHint ?? c.hint) : c.hint}>
                 {c.label}
                 {dev && <span className="muted small"> {c.dev}</span>}
                 <span className="count">{list.length}</span>
@@ -369,7 +381,7 @@ function IssueCard({
           )
         )}
         {failed && <span className="badge danger">막힘 · 눌러서 확인</span>}
-        {i.mergedToMain && <span className="badge ok">main에 병합됨 · 완료할까요?</span>}
+        {i.mergedToMain && <span className="badge ok">{dev ? "main에 병합됨" : "내 폴더에 반영됨"} · 완료할까요?</span>}
         {i.status === "in_progress" && i.taskMode === "chat" && !working && <span className="small muted">대화로 작업 중</span>}
         {i.status === "canceled" && <span className="badge">취소</span>}
         {dev && i.branch && <span className="mono small muted ellipsis">{i.branch}</span>}
@@ -579,20 +591,26 @@ function IssueDetail({
     <>
       {i.status === "backlog" && (
         <>
+          {/* 모달 아래 "취소"는 창 닫기로 읽히므로 이슈 취소임을 분명히 하고 확인을 받는다.
+              지우기는 취소한 뒤에 (실수로 바로 사라지지 않게, 버튼도 4개로) */}
           <button
             className="ghost push-left"
-            onClick={() => confirmThen(`${i.key}를 지울까요?`, "대기 중인 이슈라 지워도 작업 기록은 없어요.", "지우기", () => api.deleteIssue(i.id))}
+            onClick={() =>
+              confirmThen(
+                `${i.key}를 취소할까요?`,
+                "취소한 이슈는 보드 아래 '취소' 목록에 남아요. 언제든 대기로 되돌리거나 완전히 지울 수 있어요.",
+                "이슈 취소",
+                () => api.setIssueStatus(i.id, "canceled"),
+              )
+            }
           >
-            지우기
-          </button>
-          <button className="ghost" onClick={() => act(api.setIssueStatus(i.id, "canceled"), true)}>
-            취소
+            이슈 취소
           </button>
           <button onClick={() => setEditing(true)}>고치기</button>
           {i.agentId && <button onClick={() => act(api.startIssues([i.id]), true)}>{i.agentName}에게 맡기기</button>}
           <button
             className="primary"
-            title="이슈 브랜치의 따로 작업 공간에서 대화하며 직접 작업해요"
+            title={dev ? "이슈 브랜치의 따로 작업 공간에서 대화하며 직접 작업해요" : "내 폴더와 따로 떨어진 곳에서 대화하며 직접 작업해요"}
             onClick={() => run(api.startIssueChat(i.id).then(onOpenChat))}
           >
             대화로 작업하기
@@ -663,8 +681,20 @@ function IssueDetail({
       )}
       {(i.status === "done" || i.status === "canceled") && (
         <>
+          {i.status === "canceled" && !i.taskId && (
+            <button
+              className="ghost push-left"
+              onClick={() =>
+                confirmThen(`${i.key}를 완전히 지울까요?`, "보드에서 사라지고 되돌릴 수 없어요.", "완전히 지우기", () =>
+                  api.deleteIssue(i.id),
+                )
+              }
+            >
+              완전히 지우기
+            </button>
+          )}
           {i.status === "canceled" && (
-            <button className="push-left" onClick={() => act(api.setIssueStatus(i.id, "backlog"), true)}>
+            <button className={i.taskId ? "push-left" : ""} onClick={() => act(api.setIssueStatus(i.id, "backlog"), true)}>
               대기로 되돌리기
             </button>
           )}
@@ -706,7 +736,7 @@ function IssueDetail({
             <h2>{i.title}</h2>
             {i.mergedToMain && (
               <p className="issue-merged-ask">
-                main에 병합됐어요. <strong>완료로 바꿀까요?</strong>
+                {mergedWord(dev)}. <strong>완료로 바꿀까요?</strong>
               </p>
             )}
             <div className="issue-who">

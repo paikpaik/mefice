@@ -1,8 +1,19 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+
+/** 열려 있는 모달 (위에 뜬 것이 마지막). Esc·Tab은 맨 위 모달만 받는다 */
+const stack: symbol[] = [];
+
+/** 모달이 떠 있는지: 화면 쪽 Esc 단축키(응답 멈추기 등)는 모달이 있으면 양보한다 */
+export const isModalOpen = () => stack.length > 0;
+
+const FOCUSABLE =
+  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), iframe, [tabindex]:not([tabindex="-1"])';
 
 /**
  * 공통 모달: 제목 · 닫기(✕) · 본문(스크롤) · 아래 버튼 줄.
  * - Esc나 바깥(어두운 배경)을 누르면 닫힌다. `dismissable={false}`면 버튼으로만 닫는다.
+ *   모달이 겹쳐 있으면 맨 위 모달만 닫힌다.
+ * - 키보드: Tab은 모달 안에서만 돌고, 닫히면 열기 전에 누르던 곳으로 초점이 돌아간다.
  * - 크기: sm(확인창) · md(입력 양식) · lg(고용·설정) · xl(문서 미리보기)
  */
 export function Modal({
@@ -24,19 +35,50 @@ export function Modal({
 }) {
   const box = useRef<HTMLDivElement>(null);
   const downOnBackdrop = useRef(false);
+  const titleId = useId();
+  // 그리기 전에 잡아야 안쪽 autoFocus보다 먼저다 (닫을 때 돌아갈 곳)
+  const [opener] = useState(() => document.activeElement as HTMLElement | null);
+  const latest = useRef({ onClose, dismissable });
+  latest.current = { onClose, dismissable };
 
   useEffect(() => {
+    const me = Symbol("modal");
+    stack.push(me);
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && dismissable) {
-        e.stopPropagation();
-        onClose();
+      if (stack[stack.length - 1] !== me) return;
+      const el = box.current;
+      if (e.key === "Escape" && latest.current.dismissable) {
+        e.preventDefault();
+        latest.current.onClose();
+      } else if (e.key === "Tab" && el) {
+        const items = [...el.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((n) => n.offsetParent !== null);
+        const first = items[0];
+        const last = items[items.length - 1];
+        const active = document.activeElement;
+        if (!first) {
+          e.preventDefault();
+          el.focus();
+        } else if (!el.contains(active)) {
+          e.preventDefault();
+          first.focus();
+        } else if (e.shiftKey && (active === first || active === el)) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && active === last) {
+          e.preventDefault();
+          first.focus();
+        }
       }
     };
     window.addEventListener("keydown", onKey);
     // 열리면 모달 안으로 초점 (첫 입력칸이 autoFocus면 그쪽이 우선)
     if (!box.current?.contains(document.activeElement)) box.current?.focus();
-    return () => window.removeEventListener("keydown", onKey);
-  }, [dismissable, onClose]);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      stack.splice(stack.indexOf(me), 1);
+      if (opener?.isConnected) opener.focus();
+    };
+  }, [opener]);
 
   return (
     <div
@@ -47,9 +89,16 @@ export function Modal({
         if (dismissable && downOnBackdrop.current && e.target === e.currentTarget) onClose();
       }}
     >
-      <div ref={box} tabIndex={-1} className={`modal modal-${size} ${className}`} role="dialog" aria-modal="true">
+      <div
+        ref={box}
+        tabIndex={-1}
+        className={`modal modal-${size} ${className}`}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+      >
         <header className="modal-head">
-          <h2>{title}</h2>
+          <h2 id={titleId}>{title}</h2>
           {dismissable && (
             <button className="icon-only modal-x" aria-label="닫기" onClick={onClose}>
               ✕
