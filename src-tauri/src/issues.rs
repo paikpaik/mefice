@@ -231,7 +231,9 @@ fn enrich(conn: &Connection, prefix: &str, mut i: Issue) -> AppResult<Issue> {
 }
 
 /// 이슈 작업이 기본 브랜치(main)에 들어갔는지.
-/// 작업 브랜치의 결과가 main에 있거나, main에 `[TSK-1]`로 시작하는 커밋이 있으면 (Mefice 밖에서 작업·병합한 경우)
+/// 작업 브랜치의 결과가 main에 있거나, main에 `[TSK-1]`로 시작하는 커밋이 있으면 (Mefice 밖에서 작업·병합한 경우).
+/// 커밋 제목은 이슈가 생긴 뒤의 것만 본다: 번호가 다시 1부터 시작하는 곳(개발 모드, 다른 컴퓨터)에서
+/// 예전 `[TSK-1]` 커밋을 새 TSK-1의 작업으로 착각하지 않게.
 fn merged_to_main(conn: &Connection, i: &Issue) -> AppResult<bool> {
     let Some(key) = &i.key else {
         return Ok(false);
@@ -252,7 +254,7 @@ fn merged_to_main(conn: &Connection, i: &Issue) -> AppResult<bool> {
         return Ok(true);
     }
     let tag = format!("[{key}]");
-    Ok(crate::git::recent_subjects(repo, &main, 300)
+    Ok(crate::git::subjects_since(repo, &main, i.created_at, 300)
         .iter()
         .any(|s| s.starts_with(&tag)))
 }
@@ -278,7 +280,8 @@ pub fn get(conn: &Connection, id: i64) -> AppResult<Issue> {
 }
 
 /// 이슈로 시작한 작업의 브랜치 이름 (작업 공간 준비 때 사용)
-pub fn branch_for_task(conn: &Connection, task_id: i64) -> AppResult<Option<String>> {
+/// 이슈로 시작한 작업이면 그 이슈 번호 (`TSK-1`)
+pub fn key_for_task(conn: &Connection, task_id: i64) -> AppResult<Option<String>> {
     let n: Option<i64> = conn
         .query_row(
             "SELECT number FROM issues WHERE task_id = ?1 AND number IS NOT NULL",
@@ -287,9 +290,13 @@ pub fn branch_for_task(conn: &Connection, task_id: i64) -> AppResult<Option<Stri
         )
         .optional()?;
     Ok(match n {
-        Some(n) => Some(format!("mefice/{}-{n}", prefix(conn)?)),
+        Some(n) => Some(format!("{}-{n}", prefix(conn)?)),
         None => None,
     })
+}
+
+pub fn branch_for_task(conn: &Connection, task_id: i64) -> AppResult<Option<String>> {
+    Ok(key_for_task(conn, task_id)?.map(|k| format!("mefice/{k}")))
 }
 
 // ---------- 정리 (PM 한 번) ----------
@@ -1092,6 +1099,30 @@ mod tests {
         assert_eq!(after.status, "in_review", "묻기만 하고 바꾸지 않는다");
         assert_eq!(set_status(&conn, i.id, "done").unwrap().status, "done");
         assert!(!get(&conn, i.id).unwrap().merged_to_main, "완료된 이슈는 묻지 않는다");
+    }
+
+    #[test]
+    fn 이슈가_생기기_전의_같은_번호_커밋은_보지_않는다() {
+        let db = Db::open_in_memory().unwrap();
+        let conn = db.conn().unwrap();
+        let repo = crate::git::test_repo::init();
+        // 예전에 다른 곳(운영 앱 등)에서 TSK-1로 작업해 main에 남은 커밋
+        std::fs::write(repo.path().join("old.txt"), "old\n").unwrap();
+        crate::git::snapshot_commit(repo.path(), "[TSK-1] - 예전 일").unwrap();
+
+        // 번호가 다시 1부터 시작하는 곳에서 새 TSK-1을 만든다 (커밋보다 나중에 생김)
+        let p = crate::project::upsert(&conn, repo.path()).unwrap();
+        let i = create_direct(&conn, p.id, "새 일").unwrap();
+        assert_eq!(i.key.as_deref(), Some("TSK-1"));
+        conn.execute(
+            "UPDATE issues SET status = 'in_progress', created_at = created_at + 5000 WHERE id = ?1",
+            [i.id],
+        )
+        .unwrap();
+        assert!(
+            !get(&conn, i.id).unwrap().merged_to_main,
+            "예전 [TSK-1] 커밋을 새 이슈의 작업으로 보면 안 된다"
+        );
     }
 
     #[test]

@@ -292,6 +292,17 @@ fn cleanup(conn: &Connection, repo: &Path, ws: &Workspace) -> AppResult<()> {
 }
 
 /// 사용자 현재 브랜치에 병합한다 (사용자 확정 시에만 호출). 사전 확인을 다시 수행한다.
+/// 병합 커밋 메시지: 사장이 쓰는 `[브랜치] - 내용` 형식에 맞춘다.
+/// 이슈 작업이면 `[main] - TSK-1 병합: 이슈 제목`, 아니면 `[main] - 작업 #12 병합: 작업 제목`.
+fn merge_message(conn: &Connection, repo: &Path, task: &task::Task) -> AppResult<String> {
+    let branch = git::current_branch(repo).unwrap_or_else(|| "main".into());
+    let issue = crate::issues::for_task(conn, task.id)?;
+    Ok(match issue.as_ref().and_then(|i| Some((i.key.as_ref()?, &i.title))) {
+        Some((key, title)) => format!("[{branch}] - {key} 병합: {title}"),
+        None => format!("[{branch}] - 작업 #{} 병합: {}", task.id, task.title),
+    })
+}
+
 pub fn merge(conn: &Connection, task_id: i64) -> AppResult<String> {
     let d = diff(conn, task_id)?;
     if !d.can_merge {
@@ -312,11 +323,8 @@ pub fn merge(conn: &Connection, task_id: i64) -> AppResult<String> {
     let ws = d.workspace.expect("available이면 workspace 있음");
     let repo = project_path(conn, &task)?;
     let head = ws.head_commit.clone().expect("available이면 head 있음");
-    let commit = git::merge_branch(
-        &repo,
-        &head,
-        &format!("Mefice 작업 #{} 병합: {}", task.id, task.title),
-    )?;
+    let message = merge_message(conn, &repo, &task)?;
+    let commit = git::merge_branch(&repo, &head, &message)?;
     task::set_integration(conn, task_id, "merged")?;
     conn.execute(
         "UPDATE workspaces SET merged_commit = ?1 WHERE task_id = ?2",
@@ -439,6 +447,27 @@ mod tests {
             git::dirty_files(e.repo.path()).unwrap().is_empty(),
             "사용자 작업 트리는 그대로"
         );
+    }
+
+    #[test]
+    fn 병합_커밋은_브랜치_내용_형식이고_이슈면_이슈_번호를_쓴다() {
+        let e = env();
+        let conn = e.db.conn().unwrap();
+        let subject = |c: &str| git::run(e.repo.path(), &["log", "-1", "--format=%s", c]).unwrap();
+
+        let plain = done_task(&e, &conn, "a.txt", "plain\n");
+        let c1 = merge(&conn, plain.id).unwrap();
+        assert_eq!(subject(&c1).trim(), format!("[main] - 작업 #{} 병합: x", plain.id));
+
+        let t = done_task(&e, &conn, "b.txt", "issue\n");
+        conn.execute(
+            "INSERT INTO issues (project_id, number, title, status, task_id, created_at, updated_at)
+             VALUES (?1, 7, '약관 페이지', 'in_review', ?2, 0, 0)",
+            params![e.project_id, t.id],
+        )
+        .unwrap();
+        let c2 = merge(&conn, t.id).unwrap();
+        assert_eq!(subject(&c2).trim(), "[main] - TSK-7 병합: 약관 페이지");
     }
 
     #[test]
