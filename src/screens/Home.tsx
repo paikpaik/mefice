@@ -176,7 +176,7 @@ export function Home({ onOpen, onTeam }: { onOpen: (v: WorkView) => void; onTeam
         <div className="home-hello">
           {boss && (
             <svg viewBox="-17 -50 34 30" className="hello-face" aria-hidden>
-              <Character color={boss.color} avatar={boss.avatar} />
+              <Character color={boss.color} avatar={boss.avatar} outfit={boss.outfit} />
             </svg>
           )}
           <h1 className="display">오늘 뭐 맡길까요, {boss?.name ?? "사장"}님?</h1>

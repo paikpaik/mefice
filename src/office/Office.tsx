@@ -362,7 +362,7 @@ export function Office({ onOpenTask, onOpenChat, onGoTeam }: Props) {
               <title>
                 {boss.name} (사장){pending.length ? ` · 답을 기다리는 요청 ${pending.length}건` : ""}
               </title>
-              <Character color={boss.color} avatar={boss.avatar} pose="sit" badge="사장" />
+              <Character color={boss.color} avatar={boss.avatar} outfit={boss.outfit} pose="sit" badge="사장" />
               {pending.length > 0 && <CountBubble count={pending.length} />}
               <text y="16" textAnchor="middle" className="char-name">
                 {boss.name}

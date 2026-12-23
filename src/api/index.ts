@@ -763,6 +763,8 @@ export interface Boss {
   name: string;
   avatar: string;
   color: string;
+  /** 장비 슬롯 (슬롯 → 아이템 id, hairColor). 비어 있으면 avatar 프리셋 */
+  outfit?: Record<string, string>;
 }
 
 /** 사장이 답해야 하는 요청 */

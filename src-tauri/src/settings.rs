@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
@@ -88,7 +90,14 @@ pub struct Boss {
     pub name: String,
     pub avatar: String,
     pub color: String,
+    /// 장비 슬롯 (스펙 4.8, B2): 슬롯 → 아이템 id, `hairColor`. 비어 있으면 avatar 프리셋으로 그린다.
+    /// 어떤 아이템이 있는지는 화면 쪽(outfit.ts)이 안다. 여기서는 크기만 막는다.
+    pub outfit: BTreeMap<String, String>,
 }
+
+/// outfit에 넣을 수 있는 칸 수·글자 수 상한 (이상한 값이 쌓이지 않게)
+const OUTFIT_MAX_ENTRIES: usize = 16;
+const OUTFIT_MAX_LEN: usize = 40;
 
 impl Default for Boss {
     fn default() -> Self {
@@ -96,6 +105,7 @@ impl Default for Boss {
             name: "사장".into(),
             avatar: "a".into(),
             color: "#c0392b".into(),
+            outfit: BTreeMap::new(),
         }
     }
 }
@@ -113,6 +123,10 @@ pub fn save_boss(conn: &Connection, boss: &Boss) -> AppResult<Boss> {
     b.name = b.name.trim().to_string();
     if b.name.is_empty() {
         b.name = Boss::default().name;
+    }
+    b.outfit.retain(|k, v| !k.is_empty() && k.len() <= OUTFIT_MAX_LEN && v.len() <= OUTFIT_MAX_LEN);
+    if b.outfit.len() > OUTFIT_MAX_ENTRIES {
+        return Err(AppError::InvalidInput("꾸미기 정보가 너무 많아요".into()));
     }
     set_raw(conn, KEY_BOSS, &serde_json::to_string(&b)?)?;
     Ok(b)
@@ -152,6 +166,30 @@ mod tests {
         };
         save(&conn, &s).unwrap();
         assert_eq!(load(&conn).unwrap(), s);
+    }
+
+    #[test]
+    fn 꾸미기_전_사장_설정도_그대로_읽힌다() {
+        let db = Db::open_in_memory().unwrap();
+        let conn = db.conn().unwrap();
+        set_raw(&conn, KEY_BOSS, r##"{"name":"민지","avatar":"c","color":"#123456"}"##).unwrap();
+        let b = load_boss(&conn).unwrap();
+        assert_eq!((b.name.as_str(), b.avatar.as_str()), ("민지", "c"));
+        assert!(b.outfit.is_empty());
+    }
+
+    #[test]
+    fn 사장_꾸미기_저장후_복원() {
+        let db = Db::open_in_memory().unwrap();
+        let conn = db.conn().unwrap();
+        let mut b = Boss::default();
+        b.outfit.insert("hat".into(), "hat.beanie".into());
+        b.outfit.insert("hairColor".into(), "#7a3b22".into());
+        b.outfit.insert("x".repeat(80), "버려짐".into());
+        save_boss(&conn, &b).unwrap();
+        let got = load_boss(&conn).unwrap();
+        assert_eq!(got.outfit.len(), 2);
+        assert_eq!(got.outfit["hat"], "hat.beanie");
     }
 
     #[test]
